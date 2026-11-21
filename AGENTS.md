@@ -16,8 +16,9 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   The owner asked to see this first version before more controls are added.
 - `two-body-problem.html` (added 2026-11-20): work in progress (labelled so on the page and the index, owner's request). Two 12 km stars on a line, exact static Weyl /
   Israel–Khan solution. Light A → B along the line, clocks along the path, reference frames. Three views, including a
-  rigorous true-length surface (two-star Flamm); the default grid is Flamm-style (the one-star page's grid built from
-  that surface) with five anchors. All 32 physics self-tests pass (the checker takes ~10 s: it solves two surfaces).
+  rigorous true-length surface (two-star Flamm); the default grid is "each star's warp, added" (a stated drawing
+  convention, owner's request 2026-11-21 for consistent visuals) with four anchors; the Flamm-style grid (the one-star
+  page's grid built from that surface, five anchors) is kept as another style. All 34 physics self-tests pass (the checker takes ~10 s: it solves two surfaces).
 - `milky-way-andromeda.html` (added 2026-11-20, owner's request after the two-star grid kept breaking): working
   prototype. Weak-field two-galaxy page. 12 physics self-tests pass.
 - `index.html`: a landing page that links to each diagram.
@@ -189,7 +190,21 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   unevenness right next to the stars (mesh scale ~3 km). Points exactly on the line start 0.2 km off it so they pass
   the reddest point's flat saddle. Starting camera steps back for wide gaps. While the surface is computing, the
   straight ruler-band grid stands in.
-- Other grid styles kept: straightest paths (geodesics) from a point on the line, and straight with ruler bands.
+- Default grid since 2026-11-21: "each star's warp, added" (owner asked for "consistent visuals", similar to the one-star
+  page's crowding grid, not necessarily driven by the true-length surface). The flat grid stands for ruler distance; for
+  each star alone a flat point at distance ρ from its centre moves along its radial line to areal r with
+  ρ = r_a + ℓ(r_a, r) (`PhysicsCore.oneStarWarpRadius`, `schwarzschildRulerDistance`, self-tests); the two moves are
+  added. Stars sit in the flat grid so the flat gap between facing surfaces = the true ruler gap (so the line keeps true
+  ruler spacing). Physical points (clocks, O, A/B off the line) go through the nearer star's own relation
+  (`addedFlatPointOfWeyl`, `addedWeylPointOfFlat`). Convention check in the view note: the two stars' pictures of the
+  same point halfway between them differ by ~2.4 km for the default stars (far anchor), ~9 km with the observer anchor
+  (O is at different distances from the two centres). Safeguards: the anchor is pulled in when a compact star's surface
+  would land at a flat distance below R/4 (far anchor above ~2.1 M☉); both moves are scaled down only if the line between
+  the stars would fold (3.5 + 3.5 M☉ under ~10 km gap: 86–95%). Fold check over the plane (Jacobian > 0) passed for
+  masses 0.53–3.5 M☉, gaps 5–300 km, all anchors. The drawn gap between facing surfaces doesn't depend on the anchor.
+  Rejected before this: a first version added each star's map in Weyl coordinates (the line held 12% too much ruler length).
+- Other grid styles kept: Flamm-style (above), straightest paths (geodesics) from a point on the line, and straight with
+  ruler bands.
 - Light runs only along the axis (straight by symmetry): c dt = e^(γ₀−2U) dz, ruler dℓ = e^(γ₀−U) dz. Wave sampled evenly in
   L = ∫e^(γ₀−2U)dz. Same wave exaggeration and colour method as the one-star page.
 - Not carried over from the one-star page (possible next steps): measuring sticks, radar distances, sky/apparent-size

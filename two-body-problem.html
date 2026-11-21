@@ -107,8 +107,9 @@
 <section id="controls" class="panel">
   <button id="panel-toggle" class="small">Hide</button>
   <h1>Two Body Problem <span class="badge">Work in progress</span></h1>
-  <p class="note warning" style="margin-top:0">Work in progress: the physics is checked by self-tests, but the Flamm-style grid can
-    still look uneven or break in places, especially with very unequal or very distant stars. See the physics notes.</p>
+  <p class="note warning" style="margin-top:0">Work in progress: the physics is checked by self-tests. The default grid is a
+    stated drawing convention (each star's one-star warp, added), not a unique picture; the Flamm-style grid can still look
+    uneven or break in places. See the physics notes.</p>
   <p class="subtitle">Light travels from A to B between two stars. Its colour is the wavelength a <i>static observer at
     that spot</i> would measure: it reddens while climbing out of one star's gravity, then blues again while falling toward
     the other. Exact static solution of Einstein's equations (Weyl / Israel–Khan); the stars are held apart by a strut.</p>
@@ -148,9 +149,17 @@
   </div>
   <p class="note grid-only" style="margin-bottom:2px">Grid lines…</p>
   <div class="segmented row grid-only" id="grid-style">
+    <button data-style="added">each star's warp, added</button>
     <button data-style="flamm">Flamm-style (from the true-length surface)</button>
     <button data-style="anchored">straightest paths from a point</button>
     <button data-style="bands">straight, with ruler bands</button>
+  </div>
+  <p class="note added-only" style="margin-bottom:2px">Grid matches flat space…</p>
+  <div class="segmented row added-only" id="added-anchor-mode">
+    <button data-anchor="far">far away</button>
+    <button data-anchor="surfaces">at the stars' surfaces</button>
+    <button data-anchor="observer">at the observer</button>
+    <button data-anchor="camera">at the camera</button>
   </div>
   <p class="note flamm-only" style="margin-bottom:2px">Grid matches flat space…</p>
   <div class="segmented row flamm-only" id="flamm-anchor-mode">
@@ -276,7 +285,23 @@
         space without distorting something, so instead of bending the lines the page marks true length on them: each line is
         painted in alternating bright and dim bands, each 5 km long by rulers, counted from the grid's middle planes. Where bands
         crowd, there is more true distance than the drawing shows. The grid is drawn at true scale.</p>
-      <p>• <b>Anchored grid</b> (the default grid). The one-star page lays its grid out in ruler distance along the straight-out
+      <p>• <b>Each star's warp, added</b> (the default grid). A drawing convention, chosen for a picture that behaves like the
+        one-star page's grid. Curved space can't be drawn in flat 3D without choosing what to distort, and with two stars there
+        is no single best choice (the true-length surface below shows how much freedom is left). The rule: the flat grid stands
+        for ruler distance. For each star alone, a grid point at flat distance ρ from that star's centre would be drawn at areal
+        radius r with <span class="tex" data-tex="\rho = r_a + \ell(r_a, r)"></span>, exactly as on the one-star page, so the lines
+        crowd toward the star. Here both stars' moves are added. The stars are placed in the flat grid so that the flat distance
+        between their facing surfaces is the true ruler distance. So along the line, the grid's spacing is true ruler length
+        (with the same squeeze the one-star page shows). Far from both stars, and close to either one, the picture is the
+        one-star picture. In between, it is an approximation: the view note gives a <i>convention check</i>, how far apart the
+        two stars' own pictures put the same point halfway between them (about 2 km for the starting stars). Anchors as on the
+        one-star page: far away (where light reaches infinity with z = 0.01), each star's surface, the observer O, or the camera
+        (for O and the camera, each star uses their distance from its own centre). For a very compact star the far anchor's
+        extra ruler length would put the surface at a negative flat distance; the anchor is then pulled in so the surface stays
+        R/4 from the centre on the grid. Two very compact stars only a few km apart would drag each other's surfaces past the
+        points between them and fold the grid; only then are both moves scaled down, by the least amount that keeps the line
+        between them unfolded, and the note says so. Clocks, A, B and O are placed through the nearer star's own relation.</p>
+      <p>• <b>Anchored grid</b> (another grid style). The one-star page lays its grid out in ruler distance along the straight-out
         lines from the star's centre, anchored on a sphere. Two stars have no centre and no special spheres, so here the anchor is a
         point on the line through both stars. From it, the straightest paths of space (geodesics) are followed in every direction:
         each grid point keeps its flat-grid direction from the anchor and sits at its flat-grid distance measured with rulers along
@@ -317,7 +342,7 @@
         ±0.3 km for the default stars, and up to ±0.8 km when they are 300 km apart. The height means
         nothing physical, and each star's
         inside isn't modelled (a flat orange lid).</p>
-      <p>• <b>Flamm-style grid</b> (the default grid). The one-star page's grid, built from the true-length surface. Seen from
+      <p>• <b>Flamm-style grid</b> (another grid style). The one-star page's grid, built from the true-length surface. Seen from
         above, Flamm's paraboloid puts each point at its areal radius r; the one-star grid then slides each grid point along
         the straight-out (downhill) line until its true distance from the anchor equals its drawn distance,
         <span class="tex" data-tex="\rho = r_a + \ell(r_a, r)"></span>. Here the same steps use the two-star surface: look straight
@@ -1506,6 +1531,41 @@ const PhysicsCore = {
     return { rho, z };
   },
 
+  // ----- Added-warps grid: each star's one-star-page warp, added (a drawing convention) -----
+  //
+  // On the one-star page a grid point at flat distance ρ from the centre is drawn at the areal radius r whose ruler
+  // distance from the anchor r_a matches: ρ = r_a + ℓ(r_a, r), with ℓ the Schwarzschild ruler distance. Here each star's
+  // move (r − ρ, along its own radial line) is worked out for that star alone and the two moves are added; stars, beam
+  // and clocks are drawn in the matching coordinates (each star's own areal-polar picture, added). Exact for one star;
+  // an approximation where both stars matter (the true geometry is not a sum), stated on the page.
+
+  /** Schwarzschild ruler distance from areal radius r1 to r2: ∫ dr / sqrt(1 − r_s/r) (both ≥ r_s). */
+  schwarzschildRulerDistance(radius1, radius2, schwarzschildRadius) {
+    if (schwarzschildRadius === 0) return radius2 - radius1;
+    const antiderivative = (radius) => {
+      const r = Math.max(radius, schwarzschildRadius);
+      return Math.sqrt(r * (r - schwarzschildRadius)) + schwarzschildRadius * Math.log(Math.sqrt(r) + Math.sqrt(r - schwarzschildRadius));
+    };
+    return antiderivative(radius2) - antiderivative(radius1);
+  },
+
+  /**
+   * One star's warp: the areal radius r at which a grid point at flat distance ρ from the star's centre is drawn,
+   * ρ = r_a + ℓ(r_a, r) (bisection). Null when that r would be inside the star (radius starRadius).
+   */
+  oneStarWarpRadius(flatDistance, schwarzschildRadius, anchorRadius, starRadius) {
+    const rulerCoordinate = (r) => anchorRadius + PhysicsCore.schwarzschildRulerDistance(anchorRadius, r, schwarzschildRadius);
+    if (flatDistance < rulerCoordinate(starRadius)) return null;
+    let low = starRadius;
+    let high = Math.max(flatDistance, anchorRadius, starRadius) + 1;
+    while (rulerCoordinate(high) < flatDistance) high *= 2;
+    for (let step = 0; step < 70; step++) {
+      const middle = 0.5 * (low + high);
+      if (rulerCoordinate(middle) < flatDistance) low = middle; else high = middle;
+    }
+    return 0.5 * (low + high);
+  },
+
   /** Buchdahl's limit: a static star of radius R is possible only if R > (9/8) r_s. */
   isStaticStarPossible(starRadius, schwarzschildRadius) {
     return starRadius > PhysicsConstants.buchdahlRatio * schwarzschildRadius;
@@ -1795,6 +1855,21 @@ const PhysicsSelfTests = [
     source: "A direct, finer geodesic (checks only the table's interpolation, which the drawing uses)",
   },
   {
+    name: "Added-warps grid, one star: a grid point at 2 + ℓ(2 r_s, 10 r_s) from the centre, anchored at the surface, is drawn at r = 10 r_s",
+    actual: () => PhysicsCore.oneStarWarpRadius(2 + 9.009692290348593, 1, 2, 2),
+    expected: 10,
+    relativeTolerance: 1e-9,
+    source: "The one-star page's rule ρ = R + ℓ(R, r), with ℓ(2 r_s, 10 r_s) from schwarzschild.proper_distance_2rs_to_10rs_in_rs",
+  },
+  {
+    name: "Added-warps grid: the Schwarzschild ruler distance from 2 r_s to 10 r_s (in r_s)",
+    actual: () => PhysicsCore.schwarzschildRulerDistance(2, 10, 1),
+    expected: 9.009692290348593,
+    relativeTolerance: 1e-6,
+    refKey: "schwarzschild.proper_distance_2rs_to_10rs_in_rs",
+    source: "Numerical integration in reference_values.py",
+  },
+  {
     name: "Buchdahl: a 3.5 M☉, 12 km star can be static",
     actual: () => Number(PhysicsCore.isStaticStarPossible(12, 2 * PhysicsCore.geometricMassKm(3.5))),
     expected: 1,
@@ -1867,7 +1942,8 @@ const viewState = {
   coordinateTimeSeconds: 0,  // distant-observer time t that drives the clocks
   showClocks: true,
   showBands: true,
-  gridStyle: "flamm",        // "flamm" (from the true-length surface), "anchored" (geodesics from a point) or "bands"
+  gridStyle: "added",        // "added" (each star's warp, added), "flamm" (true-length surface), "anchored" (geodesics) or "bands"
+  addedAnchor: "far",        // added-warps grid: "far", "surfaces", "observer" or "camera"
   flammAnchor: "far",        // Flamm-style grid: "far", "surfaces", "reddest", "observer" or "camera"
   gridAnchor: "reddest",     // anchored grid: "star1", "reddest", "star2", "observer" (O's spot on the line) or "far"
   sectionCut: true,
@@ -2133,6 +2209,11 @@ function updateStarsSeenFromAbove() {
 function updateStars() {
   for (const star of starObjects) star.lathe.visible = false;
   if (usesSurfaceFrame()) { updateStarsSeenFromAbove(); return; }
+  if (usesAddedFrame()) {
+    if (!addedGrid.tables) buildAddedTables();
+    updateStarsAdded();
+    return;
+  }
   for (const star of starObjects) {
     star.mesh.visible = star.glow.visible = true;
     const { along, across } = starSemiAxes(star.index);
@@ -2210,10 +2291,14 @@ function buildGrid() {
   const colors = [];
   const isAnchored = viewState.gridStyle === "anchored";
   const isFlamm = viewState.gridStyle === "flamm" && flammGridReady();
+  const isAdded = viewState.gridStyle === "added";
   if (isAnchored) prepareAnchoredGrid();
+  if (isAdded) buildAddedTables();
   // Each grid line is traced as two halves from its middle (parameter 0) outward. Until the Flamm-style grid is ready
   // (the true-length surface takes a few seconds), the straight grid with ruler bands stands in for it.
-  const traceGridHalfLine = (pointAt, direction, end, linePositions, lineColors) => (isFlamm
+  const traceGridHalfLine = (pointAt, direction, end, linePositions, lineColors) => (isAdded
+    ? traceAddedHalfLine(pointAt, end, linePositions, lineColors)
+    : isFlamm
     ? traceFlammHalfLine(pointAt, end, linePositions, lineColors)
     : isAnchored
     ? traceAnchoredHalfLine(pointAt, end, linePositions, lineColors)
@@ -2904,6 +2989,257 @@ function followCameraWithFlammAnchor() {
   if (camera.position.distanceTo(flammGrid.cameraAnchorAt) > 0.05 * camera.position.length()) restartFlammGridMap();
 }
 
+// ===== Added-warps grid (each star's one-star-page warp, added) =====
+//
+// A drawing convention, the default grid. The flat grid stands for ruler distance, as on the one-star page. For each star
+// alone, a flat-grid point at distance ρ from the star's centre moves along that star's radial line to the areal radius r
+// with ρ = r_a + ℓ(r_a, r) (PhysicsCore.oneStarWarpRadius); the two stars' moves are added. The stars are placed in the
+// flat grid so that the flat distance between their facing surfaces is the true ruler distance; points on the line (A, B,
+// the beam) sit at their true ruler distance from star 1. A point off the line is placed by its nearer star's exact
+// one-star relation. Exact for one star; where the two stars' pictures meet they disagree slightly (the convention check).
+
+const ADDED_FAR_REDSHIFT = 0.01;          // "far away": where light from there reaches infinity with z = 0.01 (as on the one-star page)
+const ADDED_TABLE_SIZE = 3000;
+// Smallest flat distance from a star's centre to its surface. For a compact star the extra ruler length inward can
+// exceed a far anchor's radius, which would put the surface at a negative flat distance; the anchor is pulled in instead.
+const ADDED_MIN_SURFACE_FLAT_FRACTION = 0.25;
+// Smallest stretch allowed along the line between the stars (drawn km per grid km) before the moves are scaled down.
+const ADDED_MIN_STRETCH = 0.05;
+const addedGrid = { tables: null, centres: null, check: null, moveScale: 1, anchorCapped: false };
+let addedCameraAnchorAt = new THREE.Vector3();
+
+function usesAddedFrame() {
+  return viewState.view === "grid" && viewState.gridStyle === "added";
+}
+
+/** Each star's anchor radius r_a for the chosen anchor (observer and camera: their distance from that star's centre). */
+function addedAnchorRadius(index, centres) {
+  const rs = 2 * spacetime.rods[index].halfLength;
+  if (viewState.addedAnchor === "surfaces") return STAR_RADIUS_KM;
+  if (viewState.addedAnchor === "far") return capAddedAnchor(rs / -Math.expm1(-2 * Math.log1p(ADDED_FAR_REDSHIFT)), rs);
+  if (!centres) return STAR_RADIUS_KM * 4;   // first pass, before the centres are known
+  const point = viewState.addedAnchor === "camera" ? camera.position.clone()
+    : addedDrawnPoint(pushOutsideStars({ rho: viewState.observerRho, z: viewState.observerX }), true);
+  return capAddedAnchor(Math.max(Math.hypot(point.x - centres[index], point.y, point.z), STAR_RADIUS_KM), rs);
+}
+
+/**
+ * The anchor radius, pulled in if needed so that the star's surface stays at least a quarter of R from its centre in
+ * the flat grid. The surface's flat distance r_a + ℓ(r_a, R) falls as r_a grows, so bisection finds the limit.
+ */
+function capAddedAnchor(anchor, rs) {
+  const surfaceFlat = (anchorRadius) => anchorRadius + PhysicsCore.schwarzschildRulerDistance(anchorRadius, STAR_RADIUS_KM, rs);
+  const smallest = ADDED_MIN_SURFACE_FLAT_FRACTION * STAR_RADIUS_KM;
+  if (surfaceFlat(anchor) >= smallest) return anchor;
+  addedGrid.anchorCapped = true;
+  let low = STAR_RADIUS_KM;
+  let high = anchor;
+  for (let step = 0; step < 60; step++) {
+    const middle = 0.5 * (low + high);
+    if (surfaceFlat(middle) >= smallest) low = middle; else high = middle;
+  }
+  return low;
+}
+
+/** One star's table of the one-star rule ρ(r) = r_a + ℓ(r_a, r), from its surface outward. */
+function addedTable(index, anchor) {
+  const rs = 2 * spacetime.rods[index].halfLength;
+  const outer = Math.max(2 * (sceneHalfLength() + GRID_SIDE_REACH_KM), anchor) + 50;
+  const radii = new Float64Array(ADDED_TABLE_SIZE);
+  const flat = new Float64Array(ADDED_TABLE_SIZE);
+  for (let i = 0; i < ADDED_TABLE_SIZE; i++) {
+    const fraction = i / (ADDED_TABLE_SIZE - 1);
+    radii[i] = STAR_RADIUS_KM + (outer - STAR_RADIUS_KM) * fraction * fraction;   // denser near the star
+    flat[i] = anchor + PhysicsCore.schwarzschildRulerDistance(anchor, radii[i], rs);
+  }
+  return { radii, flat, anchor };
+}
+
+/** Builds both stars' tables and places the stars in the flat grid (twice, as the observer and camera anchors depend on it). */
+function buildAddedTables() {
+  let centres = null;
+  addedGrid.anchorCapped = false;
+  addedGrid.moveScale = 1;
+  for (let pass = 0; pass < 2; pass++) {
+    addedGrid.tables = [0, 1].map((index) => addedTable(index, addedAnchorRadius(index, centres)));
+    // Flat distance from each centre to its surface, and the flat gap = the true ruler gap.
+    const separation = spacetime.gapRulerKm + addedGrid.tables[0].flat[0] + addedGrid.tables[1].flat[0];
+    centres = [-separation / 2, separation / 2];
+    addedGrid.centres = centres;
+  }
+  addedGrid.moveScale = addedMoveScale();
+  addedGrid.check = addedConventionCheck();
+}
+
+/** Smallest stretch (drawn length per flat length) along the line between the facing surfaces. */
+function addedSmallestStretch() {
+  const start = addedGrid.centres[0] + addedGrid.tables[0].flat[0];
+  const end = addedGrid.centres[1] - addedGrid.tables[1].flat[0];
+  const samples = 200;
+  const step = (end - start) / samples;
+  let smallest = Infinity;
+  for (let i = 0; i < samples; i++) {
+    const left = addedWarpPoint(start + i * step + 1e-6, 0, 0);
+    const right = addedWarpPoint(start + (i + 1) * step - 1e-6, 0, 0);
+    if (left && right) smallest = Math.min(smallest, (right.x - left.x) / (step - 2e-6));
+  }
+  return smallest;
+}
+
+/**
+ * Two very compact stars very close together can drag each other's facing surfaces past the points between them, so the
+ * grid would fold. Only then are both moves scaled down, by the least amount that keeps the line between them stretched
+ * by at least ADDED_MIN_STRETCH. Returns 1 (no scaling) in all ordinary cases.
+ */
+function addedMoveScale() {
+  addedGrid.moveScale = 1;
+  if (addedSmallestStretch() >= ADDED_MIN_STRETCH) return 1;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 30; step++) {
+    addedGrid.moveScale = 0.5 * (low + high);
+    if (addedSmallestStretch() >= ADDED_MIN_STRETCH) low = addedGrid.moveScale; else high = addedGrid.moveScale;
+  }
+  return low;
+}
+
+/** Areal radius drawn for flat distance ρ from star `index`, or null inside the star. */
+function addedWarpRadius(index, flatDistance) {
+  const { radii, flat } = addedGrid.tables[index];
+  if (flatDistance < flat[0]) return null;
+  if (flatDistance >= flat[flat.length - 1]) return radii[radii.length - 1] + (flatDistance - flat[flat.length - 1]);
+  return interpolate(flat, radii, flatDistance);
+}
+
+/** Flat distance for areal radius r from star `index` (the inverse table lookup). */
+function addedFlatDistance(index, radius) {
+  const { radii, flat } = addedGrid.tables[index];
+  if (radius >= radii[radii.length - 1]) return flat[flat.length - 1] + (radius - radii[radii.length - 1]);
+  return interpolate(radii, flat, Math.max(radius, STAR_RADIUS_KM));
+}
+
+/** Where the flat-grid point (x, y, z) is drawn: the stars' moves added. Null inside a star. */
+function addedWarpPoint(x, y, z) {
+  const drawn = new THREE.Vector3(x, y, z);
+  for (let index = 0; index < 2; index++) {
+    const dx = x - addedGrid.centres[index];
+    const distance = Math.hypot(dx, y, z);
+    const radius = addedWarpRadius(index, distance);
+    if (radius === null) return null;
+    if (distance > 1e-9) drawn.add(new THREE.Vector3(dx, y, z).multiplyScalar(addedGrid.moveScale * (radius - distance) / distance));
+  }
+  return drawn;
+}
+
+/**
+ * The physical (Weyl) point a flat-grid point stands for: by its nearer star's exact one-star relation (flat distance →
+ * areal radius, same angle from the line). Null inside a star.
+ */
+function addedWeylPointOfFlat(x, y, z) {
+  const distances = addedGrid.centres.map((centre) => Math.hypot(x - centre, y, z));
+  const nearer = distances[0] - addedGrid.tables[0].flat[0] <= distances[1] - addedGrid.tables[1].flat[0] ? 0 : 1;
+  const radius = addedWarpRadius(nearer, distances[nearer]);
+  if (radius === null) return null;
+  const polarAngle = Math.atan2(Math.hypot(y, z), x - addedGrid.centres[nearer]);
+  return PhysicsCore.surfacePoint(spacetime.rods[nearer], radius, polarAngle);
+}
+
+/**
+ * The flat-grid point standing for a physical (Weyl) point, through its nearer star's own relation (areal radius →
+ * flat distance). `drawn` = true returns where it is drawn instead.
+ */
+function addedFlatPointOfWeyl(point, drawn = false, nearerStar = null) {
+  const radii = spacetime.rods.map((rod) => PhysicsCore.isolatedStarRadius(point.rho, point.z, rod));
+  const nearer = nearerStar ?? (radii[0] <= radii[1] ? 0 : 1);
+  const rod = spacetime.rods[nearer];
+  const { upper, lower } = PhysicsCore.rodEndDistances(point.rho, point.z, rod);
+  const cosine = Math.min(Math.max((lower - upper) / (2 * rod.halfLength), -1), 1);
+  const flatDistance = addedFlatDistance(nearer, radii[nearer]);
+  const flat = new THREE.Vector3(addedGrid.centres[nearer] + flatDistance * cosine, 0, -flatDistance * Math.sqrt(1 - cosine * cosine));
+  return drawn ? (addedWarpPoint(flat.x, flat.y, flat.z) ?? flat) : flat;
+}
+
+/** Drawn position of a physical point (O, clocks): through its nearer star's relation, then the grid's warp. */
+function addedDrawnPoint(point) {
+  return addedFlatPointOfWeyl(point, true);
+}
+
+/** Drawn x of the point on the line at Weyl z between the stars: at its true ruler distance from star 1's surface. */
+function addedAxisDrawnX(z) {
+  const flatX = addedGrid.centres[0] + addedGrid.tables[0].flat[0] + rulerAtAxisZ(z);
+  const drawn = addedWarpPoint(flatX, 0, 0);
+  return drawn ? drawn.x : flatX;
+}
+
+/**
+ * Convention check: off the line, a point between the stars is placed once through star 1's relation and once through
+ * star 2's; where their pictures meet they should agree. The largest disagreement, in km, over points on the plane
+ * halfway (in ruler distance) between the stars.
+ */
+function addedConventionCheck() {
+  const middleZ = axisZAtRuler(spacetime.gapRulerKm / 2);
+  let worst = 0;
+  for (let rho = 5; rho <= 150; rho += 5) {
+    const point = { rho, z: middleZ };
+    const fromFirst = addedFlatPointOfWeyl(point, true, 0);
+    const fromSecond = addedFlatPointOfWeyl(point, true, 1);
+    worst = Math.max(worst, fromFirst.distanceTo(fromSecond));
+  }
+  return { disagreementKm: worst };
+}
+
+function traceAddedHalfLine(pointAt, end, positions, colors) {
+  const color = new THREE.Color();
+  const sign = Math.sign(end);
+  let previous = null;
+  for (let travelled = 0; Math.abs(travelled) <= Math.abs(end) + 1e-9; travelled += sign * ANCHORED_SAMPLE_KM) {
+    const flat = pointAt(Math.abs(travelled) > Math.abs(end) ? end : travelled);
+    const drawn = addedWarpPoint(flat.x, flat.y, flat.z);
+    const weyl = drawn && addedWeylPointOfFlat(flat.x, flat.y, flat.z);
+    let current = null;
+    if (drawn && weyl) {
+      const redshift = PhysicsCore.redshiftToInfinity(weyl.rho, weyl.z, spacetime.rods);
+      const brightness = lineBrightness(redshift);
+      redshiftColor(redshift, color).multiplyScalar(brightness);
+      current = { point: drawn, color: [color.r, color.g, color.b], brightness };
+    }
+    if (previous && current && Math.max(previous.brightness, current.brightness) > 0.01) {
+      positions.push(...previous.point.toArray(), ...current.point.toArray());
+      colors.push(...previous.color, ...current.color);
+    }
+    previous = current;
+  }
+}
+
+function updateStarsAdded() {
+  for (const star of starObjects) {
+    star.mesh.visible = star.glow.visible = true;
+    // Each star's surface is at its own areal radius R; the other star's move shifts it (nearly as a whole).
+    const centre = addedGrid.centres[star.index];
+    const surface = addedGrid.tables[star.index].flat[0];
+    const ends = [centre - surface, centre + surface].map((x) => addedWarpPoint(x + Math.sign(x - centre) * 1e-6, 0, 0)?.x ?? x);
+    const drawnCentre = 0.5 * (ends[0] + ends[1]);
+    const radius = 0.5 * (ends[1] - ends[0]);
+    star.mesh.scale.setScalar(radius);
+    star.mesh.position.set(drawnCentre, 0, 0);
+    star.glow.position.set(drawnCentre, 0, 0);
+    star.glow.scale.setScalar(radius * 4);
+    star.label.position.set(drawnCentre, radius + 5, 0);
+    star.label.element.textContent = `star ${star.index + 1}, ${spacetime.masses[star.index].toFixed(2)} M☉, R = ${STAR_RADIUS_KM} km`;
+  }
+}
+
+/** The added-warps grid's camera anchor follows the camera: rebuild when it has moved by more than 5%. */
+function followCameraWithAddedAnchor() {
+  if (!usesAddedFrame() || viewState.addedAnchor !== "camera") return;
+  if (camera.position.distanceTo(addedCameraAnchorAt) <= 0.05 * camera.position.length()) return;
+  addedCameraAnchorAt = camera.position.clone();
+  buildGrid();
+  updateStars();
+  rebuildBeam();
+  describeView();
+}
+
 // ===== Drawing points on the line =====
 
 /**
@@ -2915,6 +3251,7 @@ function axisDrawPoint(z, sideways = PLANE_OFFSET_KM, lift = 0.3) {
     return surfaceScenePoint(PhysicsCore.surfaceAxisPoint(surface.mesh, surface.positions, z)).add(new THREE.Vector3(0, lift, 0));
   }
   if (usesSurfaceFrame()) return new THREE.Vector3(PhysicsCore.surfaceAxisPoint(surface.mesh, surface.positions, z)[0], 0, sideways);
+  if (usesAddedFrame()) return new THREE.Vector3(addedAxisDrawnX(z), 0, sideways);
   if (viewState.view === "landscape") return new THREE.Vector3(z, landscapeHeight(z, 0) + lift, 0);
   return new THREE.Vector3(z, 0, sideways);
 }
@@ -2926,6 +3263,7 @@ function offAxisDrawPoint(point, lift = 1.3) {
     const seen = embeddedPointOrNearest(point.rho, point.z);
     return new THREE.Vector3(seen.x, 0, seen.z);
   }
+  if (usesAddedFrame()) return addedDrawnPoint(point);
   if (viewState.view === "landscape") return new THREE.Vector3(point.z, landscapeHeight(point.z, point.rho) + lift, -point.rho);
   return new THREE.Vector3(point.z, 0, -point.rho);
 }
@@ -3059,6 +3397,16 @@ function cameraPoint() {
     const z = PhysicsCore.rasterSample(raster, raster.weylZ, position.x, across);
     if (Number.isFinite(rho) && Number.isFinite(z)) return pushOutsideStars({ rho, z });
   }
+  if (usesAddedFrame() && addedGrid.tables) {   // the flat-grid point under the camera, by fixed-point inversion of the warp
+    let flat = position.clone();
+    for (let step = 0; step < 30; step++) {
+      const drawn = addedWarpPoint(flat.x, flat.y, flat.z);
+      if (!drawn) break;
+      flat.add(position.clone().sub(drawn));
+    }
+    const weyl = addedWeylPointOfFlat(flat.x, flat.y, flat.z);
+    if (weyl) return pushOutsideStars(weyl);
+  }
   const rho = viewState.view === "grid" ? Math.hypot(position.y, position.z) : Math.abs(position.z);
   return pushOutsideStars({ rho, z: position.x });
 }
@@ -3171,7 +3519,12 @@ function planeClockSites() {
   // With the anchored grid shown, the clocks ride on its (moved) vertices.
   const onAnchoredGrid = viewState.view === "grid" && viewState.gridStyle === "anchored" && anchorFan;
   const onFlammGrid = usesSurfaceFrame();
+  const onAddedGrid = usesAddedFrame() && addedGrid.tables;
   const placeVertex = (point) => {
+    if (onAddedGrid) {   // clocks sit on the grid's vertices (flat x = point.z, flat distance from the line = point.rho)
+      const flatX = point.z;
+      return addedWeylPointOfFlat(flatX, 0, -point.rho);
+    }
     if (onFlammGrid) {
       const moved = flammGridScenePoint(point.z, 0, -point.rho);
       return moved ? { rho: moved.rho, z: moved.weylZ } : null;
@@ -3559,11 +3912,25 @@ function describeView() {
   showIf(".grid-only", viewState.view === "grid");
   showIf(".anchored-only", viewState.view === "grid" && viewState.gridStyle === "anchored");
   showIf(".flamm-only", viewState.view === "grid" && viewState.gridStyle === "flamm");
+  showIf(".added-only", viewState.view === "grid" && viewState.gridStyle === "added");
   showIf(".bands-only", viewState.view === "grid" && viewState.gridStyle === "bands");
   if (viewState.view === "embedding") {
     document.getElementById("view-note").textContent = "The plane through both stars at one moment, bent in 3D so that every distance "
       + "along the surface is the true ruler distance: the two-star version of Flamm's paraboloid. There is no formula for it, so "
       + "it is computed, and the height means nothing physical. Lines are every 10 km of Weyl's coordinates." + describeSurfaceProgress();
+    return;
+  }
+  if (viewState.view === "grid" && viewState.gridStyle === "added") {
+    const anchorWords = { far: "far away (where light reaches infinity with z = 0.01)", surfaces: "at each star's surface",
+      observer: "at the observer", camera: "at the camera" };
+    const check = addedGrid.check;
+    const checkText = check ? ` Along the line between the stars, grid distances are true ruler distances. Convention check: halfway `
+      + `between the stars the two stars' pictures of the same point differ by up to ${check.disagreementKm.toFixed(2)} km.`
+      + (addedGrid.anchorCapped ? " The anchor is pulled in for a very compact star, so its surface stays a quarter of R from its centre on the grid." : "")
+      + (addedGrid.moveScale < 1 ? ` These stars are so compact and close that the moves are scaled to ${(100 * addedGrid.moveScale).toFixed(0)}% to keep the grid from folding.` : "") : "";
+    document.getElementById("view-note").textContent = "Each star warps the grid exactly as on the one-star page (lines crowd toward it "
+      + "where space has more ruler length than the drawing shows), and the two warps are added. True scale. A drawing convention: "
+      + `exact for one star, approximate where both stars matter. Grid matches flat space ${anchorWords[viewState.addedAnchor]}.` + checkText;
     return;
   }
   if (viewState.view === "grid" && viewState.gridStyle === "flamm") {
@@ -3608,15 +3975,16 @@ function onStarsChanged() {
   surface.stale = true;
   flammGrid.map = null;
   flammGrid.raster = null;
-  updateStars();
   updateObserverSliders();
-  buildGrid();
+  buildGrid();       // before the stars: the added-warps grid places them
+  updateStars();
   buildLandscape();
   if (needsSurface()) startSurfaceSolve();
   buildStrut();
   describeBodyNote();
   onBeamChanged();
   describeFrame();
+  describeView();   // the view note quotes the grid's convention check, which depends on the stars
 }
 
 function onBeamChanged() {
@@ -3629,6 +3997,7 @@ function onBeamChanged() {
 function onFrameChanged() {
   if (viewState.gridStyle === "anchored" && viewState.gridAnchor === "observer") buildGrid();   // the anchor follows O
   if (viewState.gridStyle === "flamm" && viewState.flammAnchor === "observer" && surface.done) restartFlammGridMap();
+  if (viewState.gridStyle === "added" && viewState.addedAnchor === "observer") { buildGrid(); describeView(); }
   placeObserverMarker();
   buildObserverLevel();
   buildClocks();
@@ -3710,6 +4079,12 @@ function onGridChoiceChanged() {
   rebuildBeam();
   placeObserverMarker();
 }
+document.getElementById("added-anchor-mode").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-anchor]");
+  if (!button) return;
+  viewState.addedAnchor = button.dataset.anchor;
+  onGridChoiceChanged();
+});
 document.getElementById("flamm-anchor-mode").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-anchor]");
   if (!button) return;
@@ -3847,6 +4222,7 @@ function animate(now) {
   advanceBeam(elapsedSeconds);
   if (frameCounter++ % 6 === 0) {
     followCameraWithFlammAnchor();
+    followCameraWithAddedAnchor();
     updateFrontReadout();
     updateCameraReadout();
     if (viewState.frame === "camera") {   // the observer moves with the camera
@@ -3879,7 +4255,7 @@ function syncControlsToState() {
   };
   for (const [id, checked] of Object.entries(checkboxes)) document.getElementById(id).checked = checked;
   const groups = { "frame-mode": ["frame", viewState.frame], "grid-style": ["style", viewState.gridStyle], "anchor-mode": ["anchor", viewState.gridAnchor],
-    "flamm-anchor-mode": ["anchor", viewState.flammAnchor] };
+    "flamm-anchor-mode": ["anchor", viewState.flammAnchor], "added-anchor-mode": ["anchor", viewState.addedAnchor] };
   for (const [id, [key, value]] of Object.entries(groups)) {
     document.querySelectorAll(`#${id} button`).forEach((button) => button.classList.toggle("active", button.dataset[key] === value));
   }
