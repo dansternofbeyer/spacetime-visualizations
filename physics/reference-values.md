@@ -1,6 +1,6 @@
 # Reference values
 
-Generated 2026-11-20 by `.claude/skills/spacetime-physics/scripts/reference_values.py` (Astropy 7.2.0). Do not edit by hand.
+Generated 2026-11-21 by `.claude/skills/spacetime-physics/scripts/reference_values.py` (Astropy 7.2.0). Do not edit by hand.
 
 | Key | Value | Unit | Description | Source |
 |---|---|---|---|---|
@@ -73,3 +73,19 @@ Generated 2026-11-20 by `.claude/skills/spacetime-physics/scripts/reference_valu
 | `galaxies.mw_circular_speed_8p29_km_s` | 199.9409 | km/s | Milky Way (MWa) circular speed at 8.29 kpc in the disc plane | Numerical Poisson integrals (SciPy quad) in reference_values.py |
 | `galaxies.mw_disc_monopole_mass_10kpc_msun` | 4.30975e+10 | M_sun | Spherically averaged (monopole) mass of the MWa disc inside 10 kpc | Numerical Poisson integrals (SciPy quad) in reference_values.py |
 | `galaxies.mw_extra_ruler_10_to_300kpc_pc` | 0.069795395 | pc | Milky Way (MWa) alone: extra ruler length from 10 to 300 kpc, ∫ G m(r)/(r c²) dr (areal gauge, monopole mass) | Numerical Poisson integrals (SciPy quad) in reference_values.py |
+| `dust_ball.m5_v0p0.total_redshift` | 0.084252391 |  | Redshift centre → infinity, 5 M_sun dust ball, R0 = 150 km, edge speed 0.0 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v0p5.total_redshift` | 0.067284581 |  | Redshift centre → infinity, 5 M_sun dust ball, R0 = 150 km, edge speed 0.5 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.total_redshift` | 0.052829058 |  | Redshift centre → infinity, 5 M_sun dust ball, R0 = 150 km, edge speed 1.0 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p5.total_redshift` | 0.04002992 |  | Redshift centre → infinity, 5 M_sun dust ball, R0 = 150 km, edge speed 1.5 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m1_v1p0.total_redshift` | 0.012484025 |  | Redshift centre → infinity, 1 M_sun dust ball, R0 = 150 km, edge speed 1.0 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m10_v1p5.total_redshift` | 0.057053133 |  | Redshift centre → infinity, 10 M_sun dust ball, R0 = 150 km, edge speed 1.5 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m20_vminus0p3.total_redshift` | 0.86495552 |  | Redshift centre → infinity, 20 M_sun dust ball, R0 = 150 km, edge speed -0.3 × escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.inside_factor` | 1.3383646 |  | 1 + z of the 'inside' step, 5 M_sun, escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.switch_factor` | 0.75717028 |  | 1 + z of the 'switch' step, 5 M_sun, escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.climb_factor` | 1.0389386 |  | 1 + z of the 'climb' step, 5 M_sun, escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.exit_radius_km` | 200.75469 | km | Edge radius when the light leaves the gas, 5 M_sun, escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.exit_gas_time_ms` | 0.58294356 | ms | Gas-clock time when the light leaves the gas, 5 M_sun, escape speed | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.exit_far_time_ms` | 0.63678282 | ms | Far-away time when the light leaves the gas (edge worldline integrated with SciPy quad) | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `dust_ball.m5_v1p0.far_time_at_450km_ms` | 1.5100522 | ms | Far-away time when the light reaches r = 450 km (tortoise coordinate) | Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py) |
+| `static_ball.m1.centre_redshift` | 0.015063188 |  | Redshift centre → infinity of a static constant-density star, 1 M_sun, R = 150 km | Numerical TOV integration, constant density (SciPy solve_ivp) |
+| `static_ball.m5.centre_redshift` | 0.081950873 |  | Redshift centre → infinity of a static constant-density star, 5 M_sun, R = 150 km | Numerical TOV integration, constant density (SciPy solve_ivp) |

@@ -22,6 +22,11 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 - `milky-way-andromeda.html` (added 2026-11-20, owner's request after the two-star grid kept breaking): working
   prototype. Weak-field two-galaxy page. 12 physics self-tests pass.
 - `index.html`: a landing page that links to each diagram.
+- `expanding-gas.html` (added 2026-11-21): working prototype. Exact Oppenheimer–Snyder dust ball run as an expansion; light
+  from the centre to far away, redshift split into three steps, compared with a still (pressure-supported) ball and with
+  gravity off. All 19 physics self-tests pass.
+- **Owner's overall goal (2026-11-21):** rebuild, piece by piece, every way the CMB's light has been red- or blueshifted
+  from the recombination-era plasma until now, each piece as a simple visual experiment. `expanding-gas.html` is the first piece.
 - Planned next: the observable-universe sphere (centre = now, edge = recombination).
 
 ## Files that matter
@@ -31,6 +36,7 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 | `index.html` | Landing page |
 | `galaxy-map.html` | CfA2 galaxy map (physics core + three.js view) |
 | `milky-way-andromeda.html` | Milky Way and Andromeda in weak-field gravity: light, clocks, observers, warped grid |
+| `expanding-gas.html` | Expanding dust ball (Oppenheimer–Snyder): light from the centre, redshift in three steps |
 | `two-body-problem.html` | Two static stars (Weyl / Israel–Khan double Schwarzschild): light between them, clocks, observer frames |
 | `gravitational-redshift.html` | Schwarzschild gravitational redshift: warped grid, Flamm's paraboloid, animated wave |
 | `data/cfa2-galaxies.js` | CfA2 galaxy data, generated; don't edit by hand |
@@ -70,6 +76,26 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 - Double-click any page. The data loads with a plain `<script>` tag, so it works without a server.
 - The Claude desktop app's browser pane opens local files as snapshots without their data files. To preview there,
   use the `spacetime-static` server in `../.claude/launch.json` (http://localhost:8737).
+
+## Decisions made: expanding gas page
+
+- Owner's experiment (2026-11-21): a 300 km cube of heavy gas, light from the centre, the gas expanding. Built as a **sphere**
+  (owner agreed: the uniform ball has an exact solution, a cube doesn't) of **pressure-free dust** (owner agreed). The
+  300 km box is drawn around the starting gas for scale.
+- Inside: Friedmann dust, a(τ) with a = 1 at emission; χ = areal radius at a = 1, edge at χ = R0, K = (1 − ε²)/R0².
+  Outside: Schwarzschild. Controls: mass, R0 (areal radius at emission), edge speed v0 measured by a static observer at the
+  edge (slider in units of the escape speed √(r_s/R0); |v0| ≤ 0.95c). Mass capped so R0 ≥ 1.25 r_s.
+- Integration: RK4 in χ inside (exit at χ = R0 exactly), in far-away time t outside. Animation clock = far-away t; inside
+  the gas, "now" is gas time τ matched at the edge via dτ/dt = (1 − r_s/R)/ε.
+- Redshift split (a stated choice of observers): 1. gas observers a_exit, 2. moving edge → static observer at the edge
+  (ε − u^r)/√(1 − r_s/R), 3. static at the edge → infinity. Light colour = wavelength measured locally (gas inside,
+  static outside), so it jumps bluer at the edge.
+- **Result to remember** (it corrected a wrong first guess in chat): the net redshift is purely gravitational. With gravity
+  off it is exactly 0 (step 1 is then the Doppler factor √((1+v)/(1−v)), undone by step 2). An expanding ball gives *less*
+  redshift than a still one (well fading while the light climbs, ISW-like); a ball falling in gives more.
+  5 M☉, 150 km, escape speed: +5.28% vs +8.20% still.
+- Checks: `reference_values.py` computes the same values from the exact cycloid / Einstein–de Sitter solutions in conformal
+  time, and the still ball by a numerical TOV integration.
 
 ## Decisions made: gravitational redshift page
 

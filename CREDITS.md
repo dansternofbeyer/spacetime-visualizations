@@ -56,6 +56,13 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
 - **L. Flamm** (1916), "Beiträge zur Einsteinschen Gravitationstheorie", Physikalische Zeitschrift 17, 448;
   English translation in Gen. Relativ. Gravit. (2015), doi:10.1007/s10714-015-1908-2. Flamm's paraboloid in
   `gravitational-redshift.html`, and the one-star check of the true-length surface in `two-body-problem.html`. (The 1916 original isn't indexed online; the translation's DOI was verified.)
+- **J. R. Oppenheimer & H. Snyder** (1939), "On Continued Gravitational Contraction", Phys. Rev. 56, 455,
+  doi:10.1103/PhysRev.56.455. The uniform dust ball used (run as an expansion) in `expanding-gas.html`.
+- **K. Schwarzschild** (1916), "Über das Gravitationsfeld einer Kugel aus inkompressibler Flüssigkeit…",
+  Sitzungsber. Preuss. Akad. Wiss. Berlin, 424; English translation by S. Antoci, arXiv:physics/9912033.
+  The constant-density static star (the "held still" comparison in `expanding-gas.html`).
+- **E. F. Bunn & D. W. Hogg** (2009), "The kinematic origin of the cosmological redshift", Am. J. Phys. 77, 688,
+  doi:10.1119/1.3129103, arXiv:0808.1081. Why splitting a redshift into "Doppler" and "gravitational" is a choice of observers.
 - **H. A. Buchdahl** (1959), "General Relativistic Fluid Spheres", Phys. Rev. 116, 1027, doi:10.1103/PhysRev.116.1027.
   The R > 9/8 r_s limit where `gravitational-redshift.html` switches from a star to a black hole.
 - **H. Weyl** (1917), "Zur Gravitationstheorie", Ann. Phys. 54, 117, doi:10.1002/andp.19173591804

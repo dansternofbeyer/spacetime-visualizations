@@ -721,6 +721,119 @@ def galaxy_reference_values():
     }
 
 
+# ===== Expanding dust ball (Oppenheimer–Snyder, run forwards as an expansion), for expanding-gas.html =====
+# A uniform ball of pressure-free dust: FLRW interior (Friedmann dust) matched to a Schwarzschild exterior.
+# Sources: J. R. Oppenheimer & H. Snyder, Phys. Rev. 56, 455 (1939); Misner, Thorne & Wheeler (1973) §32.4.
+# The page integrates the equations step by step (RK4, in the far-away time t); here the same quantities come from
+# the exact cycloid / Einstein–de Sitter solutions in conformal time, an independent route.
+# Light leaves the centre at the moment the edge (areal radius R0) moves outward at v0, measured by a static observer there.
+
+DUST_BALL_RADIUS_KM = 150.0
+
+
+def dust_ball_exact(mass_in_solar_masses, initial_radius_km, edge_speed_over_c):
+    """Exact solution for light from the centre to infinity. Returns a dict, or None if the light is trapped."""
+    rs = schwarzschild_radius(const.GM_sun).to_value(u.km) * mass_in_solar_masses
+    f0 = 1 - rs / initial_radius_km
+    gamma = 1 / math.sqrt(1 - edge_speed_over_c**2)
+    eps = gamma * math.sqrt(f0)                       # Killing energy per unit rest mass of the edge
+    R0 = initial_radius_km
+    K = (1 - eps * eps) / R0**2                       # interior spatial curvature (areal radius at a = 1)
+    C = rs / R0**3                                    # (da/dη)² = C a − K a²
+    expanding = edge_speed_over_c >= 0
+    flat = abs(1 - eps * eps) < 1e-12
+    if flat:
+        a_exit = (1 + 0.5 * math.sqrt(rs / R0)) ** 2  # Einstein–de Sitter: a = (1 + 1.5 H0 τ)^(2/3), χ = ∫ dτ/a
+        sign_at_exit = 1.0
+    elif K > 0:
+        sk = math.sqrt(K)
+        psi = math.acos(max(-1.0, min(1.0, 1 - 2 * K / C)))
+        if not expanding:
+            psi = 2 * math.pi - psi
+        eta = math.asin(sk * R0) / sk                 # χ(η) = sin(√K η)/√K reaches R0
+        if sk * eta + psi >= 2 * math.pi:
+            return None
+        a_exit = C / (2 * K) * (1 - math.cos(sk * eta + psi))
+        sign_at_exit = math.copysign(1.0, math.sin(sk * eta + psi))
+    else:
+        sk = math.sqrt(-K)
+        psi = math.acosh(1 + 2 * (-K) / C)
+        if not expanding:
+            psi = -psi
+        eta = math.asinh(sk * R0) / sk
+        a_exit = C / (2 * -K) * (math.cosh(sk * eta + psi) - 1)
+        sign_at_exit = math.copysign(1.0, math.sinh(sk * eta + psi))
+    R_exit = a_exit * R0
+    f_exit = 1 - rs / R_exit
+    if f_exit <= 0:
+        return None
+    u_r = sign_at_exit * math.sqrt(max(eps * eps - f_exit, 0.0))   # dR/dτ / c of the edge as the light leaves
+    inside = a_exit                                   # gas observers: 1 + z = a(exit)/a(emit)
+    observer_switch = (eps - u_r) / math.sqrt(f_exit) # edge gas → static observer at the same place
+    climb = 1 / math.sqrt(f_exit)                     # static at R_exit → infinity
+    return dict(rs=rs, eps=eps, a_exit=a_exit, R_exit=R_exit, inside=inside, switch=observer_switch, climb=climb,
+                total=inside * observer_switch * climb)
+
+
+def static_ball_centre_redshift_tov(mass_in_solar_masses, radius_km):
+    """Constant-density static star (with pressure): integrate the TOV equations inward from the surface."""
+    from scipy.integrate import solve_ivp
+    m_total = schwarzschild_radius(const.GM_sun).to_value(u.km) * mass_in_solar_masses / 2   # GM/c², km
+    R = radius_km
+    density = m_total / (4 / 3 * math.pi * R**3)      # G ρ / c², km⁻²
+    def derivatives(r, state):
+        pressure, phi = state                         # G P / c⁴, and Φ with g_tt = −e^{2Φ}
+        m = density * 4 / 3 * math.pi * r**3
+        common = (m + 4 * math.pi * r**3 * pressure) / (r * (r - 2 * m))
+        return [-(density + pressure) * common, common]
+    start = [0.0, 0.5 * math.log(1 - 2 * m_total / R)]
+    solution = solve_ivp(derivatives, [R, 1e-6 * R], start, rtol=1e-12, atol=1e-15, method="DOP853")
+    return math.exp(-solution.y[1, -1]) - 1
+
+
+def dust_ball_flat_times_ms(mass_in_solar_masses, initial_radius_km, far_radius_km):
+    """Escape-speed case: gas-clock time and far-away time when the light leaves the gas, and far-away time at far_radius."""
+    from scipy.integrate import quad
+    c = SPEED_OF_LIGHT.to_value(u.km / u.ms)
+    exact = dust_ball_exact(mass_in_solar_masses, initial_radius_km, math.sqrt(
+        schwarzschild_radius(const.GM_sun).to_value(u.km) * mass_in_solar_masses / initial_radius_km))
+    rs, R0 = exact["rs"], initial_radius_km
+    hubble0 = c * math.sqrt(rs / R0) / R0
+    a_of_tau = lambda tau: (1 + 1.5 * hubble0 * tau) ** (2 / 3)
+    tau_exit = (exact["a_exit"] ** 1.5 - 1) / (1.5 * hubble0)
+    # Far-away time along the edge: dt/dτ = ε / (1 − r_s/R), with ε = 1 here.
+    t_exit = quad(lambda tau: 1 / (1 - rs / (R0 * a_of_tau(tau))), 0, tau_exit, epsrel=1e-13)[0]
+    tortoise = lambda r: r + rs * math.log(r / rs - 1)
+    t_far = t_exit + (tortoise(far_radius_km) - tortoise(exact["R_exit"])) / c
+    return tau_exit, t_exit, t_far
+
+
+def dust_ball_reference_values():
+    R0 = DUST_BALL_RADIUS_KM
+    source = "Exact cycloid / Einstein–de Sitter solution in conformal time (reference_values.py)"
+    values = {}
+    def escape(m):
+        return math.sqrt(schwarzschild_radius(const.GM_sun).to_value(u.km) * m / R0)
+    for mass, fraction in ((5, 0.0), (5, 0.5), (5, 1.0), (5, 1.5), (1, 1.0), (10, 1.5), (20, -0.3)):
+        label = f"m{mass}_v{str(fraction).replace('.', 'p').replace('-', 'minus')}"
+        result = dust_ball_exact(mass, R0, fraction * escape(mass))
+        values[f"dust_ball.{label}.total_redshift"] = entry(result["total"] - 1, "",
+            f"Redshift centre → infinity, {mass} M_sun dust ball, R0 = {R0:g} km, edge speed {fraction} × escape speed", source)
+    escape_case = dust_ball_exact(5, R0, escape(5))
+    for key in ("inside", "switch", "climb"):
+        values[f"dust_ball.m5_v1p0.{key}_factor"] = entry(escape_case[key], "", f"1 + z of the '{key}' step, 5 M_sun, escape speed", source)
+    values["dust_ball.m5_v1p0.exit_radius_km"] = entry(escape_case["R_exit"], "km", "Edge radius when the light leaves the gas, 5 M_sun, escape speed", source)
+    tau_exit, t_exit, t_far = dust_ball_flat_times_ms(5, R0, 450.0)
+    values["dust_ball.m5_v1p0.exit_gas_time_ms"] = entry(tau_exit, "ms", "Gas-clock time when the light leaves the gas, 5 M_sun, escape speed", source)
+    values["dust_ball.m5_v1p0.exit_far_time_ms"] = entry(t_exit, "ms", "Far-away time when the light leaves the gas (edge worldline integrated with SciPy quad)", source)
+    values["dust_ball.m5_v1p0.far_time_at_450km_ms"] = entry(t_far, "ms", "Far-away time when the light reaches r = 450 km (tortoise coordinate)", source)
+    tov = "Numerical TOV integration, constant density (SciPy solve_ivp)"
+    for mass in (1, 5):
+        values[f"static_ball.m{mass}.centre_redshift"] = entry(static_ball_centre_redshift_tov(mass, R0), "",
+            f"Redshift centre → infinity of a static constant-density star, {mass} M_sun, R = {R0:g} km", tov)
+    return values
+
+
 def astropy_constants_label():
     return "Astropy constants (CODATA 2018, IAU 2015 nominal values)"
 
@@ -792,6 +905,7 @@ def build_reference_values():
     values.update(geodesic_reference_values())
     values.update(surface_reference_values())
     values.update(galaxy_reference_values())
+    values.update(dust_ball_reference_values())
     return values
 
 

@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<!--
+  expanding-gas.html — light leaving the centre of an expanding ball of heavy gas.
+
+  A uniform ball of pressure-free gas ("dust") 150 km in radius, with a few solar masses, is flying apart. A flash of
+  light leaves its centre at the moment the clock starts. The page follows the light out through the thinning gas and
+  on to a far-away observer, and splits its redshift into three steps: stretching seen by the gas it passes, the switch
+  from the moving gas at the edge to an observer standing still there, and the climb from the edge to far away.
+  It compares the result with the same ball held still, and with gravity switched off.
+
+  The physics is exact general relativity: Oppenheimer and Snyder's (1939) dust ball, run forwards as an expansion.
+  Inside, the gas is a small Friedmann (FLRW) universe; outside, space is Schwarzschild's.
+
+  All physics lives in the PHYSICS CORE block and is checked by self-tests
+  (open with ?selftest, or run .claude/skills/spacetime-physics/scripts/check_physics.mjs).
+
+  Open by double-clicking. Needs internet only for three.js and KaTeX from the CDN.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expanding Gas Ball</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<style>
+  :root {
+    --background: #05070d;
+    --panel: rgba(14, 18, 30, 0.92);
+    --panel-border: rgba(140, 160, 210, 0.25);
+    --text: #e6e9f2;
+    --muted: #9aa3b8;
+    --accent: #8ab4ff;
+    --warning: #ffcf7a;
+    --gas: #e0a868;
+    --still: #6fb6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--background); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #scene { position: fixed; inset: 0; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+  #controls { top: 12px; left: 12px; width: 320px; max-height: calc(100% - 70px); overflow-y: auto; }
+  #readout { top: 12px; right: 12px; width: 340px; max-height: calc(100% - 70px); overflow-y: auto; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 6px; }
+  .subtitle { color: var(--muted); margin: 0 0 6px; font-size: 12.5px; }
+  label { display: block; margin: 6px 0; }
+  label.check { display: flex; gap: 6px; align-items: center; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .segmented button, button.small { background: #1b2236; color: var(--text); border: 1px solid var(--panel-border);
+    border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .segmented button.active { background: #2f4a80; border-color: var(--accent); }
+  input[type=range] { width: 100%; }
+  .value { float: right; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); font-size: 12px; margin: 4px 0; }
+  .warning { color: var(--warning); }
+  #readout dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; }
+  #readout dt { color: var(--muted); }
+  #readout dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #steps-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  #steps-table th { color: var(--muted); font-weight: normal; text-align: left; padding: 2px 4px 2px 0; }
+  #steps-table td { padding: 3px 4px 3px 0; vertical-align: top; }
+  #steps-table td.number { text-align: right; white-space: nowrap; }
+  #steps-table tr.total td { border-top: 1px solid var(--panel-border); font-weight: 600; }
+  #steps-table tr.compare td { color: var(--muted); }
+  #wavelength-plot { width: 100%; height: 170px; display: block; margin-top: 4px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px;
+    vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.3); }
+  .key { display: inline-block; width: 14px; height: 3px; vertical-align: 3px; margin-right: 4px; }
+  #verdict { font-size: 13px; margin: 4px 0 2px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--accent); }
+  #physics-notes { font-size: 12.5px; }
+  #physics-notes p { margin: 6px 0; }
+  .tex { overflow-x: auto; overflow-y: hidden; }
+  .label { color: var(--text); font-size: 12px; background: rgba(5, 7, 13, 0.6); padding: 1px 5px;
+    border-radius: 4px; pointer-events: none; white-space: nowrap; }
+  .label.faint { color: var(--muted); font-size: 11px; background: none; }
+  footer { position: fixed; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 11.5px; color: var(--muted);
+    pointer-events: none; }
+  footer a { color: var(--muted); pointer-events: auto; }
+  #panel-toggle { display: none; }
+  .selftest-panel { position: fixed; bottom: 30px; right: 12px; max-width: min(760px, calc(100% - 24px)); max-height: 45%;
+    overflow: auto; margin: 0; font-size: 11.5px; background: #0d1220; border: 1px solid var(--panel-border);
+    border-radius: 8px; padding: 10px; z-index: 5; }
+  @media (max-width: 760px) {
+    #controls { top: auto; bottom: 82px; left: 8px; right: 8px; width: auto; max-height: 45%; }
+    footer { bottom: 0; padding: 4px 8px 6px; background: rgba(5, 7, 13, 0.85); }
+    .footer-extra { display: none; }
+    #controls.collapsed > :not(#panel-toggle):not(h1) { display: none; }
+    #panel-toggle { display: inline-block; float: right; }
+    #readout { top: 8px; left: 8px; right: 8px; width: auto; font-size: 12.5px; max-height: 32%; }
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<section id="controls" class="panel">
+  <button id="panel-toggle" class="small">Hide</button>
+  <h1>Expanding Gas Ball</h1>
+  <p class="subtitle">A ball of heavy gas is flying apart. A flash of light leaves its centre as the clock starts. Does the
+    light arrive redshifted far away, and why? The numbers on the right are exact general relativity.</p>
+
+  <h2>The gas</h2>
+  <label>Mass <span class="value" id="mass-value"></span>
+    <input type="range" id="mass-slider" min="0" max="1000" step="1"></label>
+  <label>Radius when the light leaves <span class="value" id="radius-value"></span>
+    <input type="range" id="radius-slider" min="30" max="300" step="1"></label>
+  <label>Speed of the edge at that moment <span class="value" id="speed-value"></span>
+    <input type="range" id="speed-slider" min="-100" max="300" step="1"></label>
+  <div class="segmented row" id="speed-presets">
+    <button data-fraction="0">at rest</button>
+    <button data-fraction="0.5">½ escape</button>
+    <button data-fraction="1">escape speed</button>
+    <button data-fraction="2">2 × escape</button>
+  </div>
+  <p class="note" id="gas-note"></p>
+
+  <h2>The light</h2>
+  <label>Wavelength emitted at the centre <span class="value" id="wavelength-value"></span>
+    <input type="range" id="wavelength-slider" min="380" max="700" step="1"></label>
+  <div class="row">
+    <button class="small" id="restart-button">Emit again</button>
+    <button class="small" id="pause-button">Pause</button>
+  </div>
+  <label>Playback: milliseconds of far-away time per second <span class="value" id="playback-value"></span>
+    <input type="range" id="playback-slider" min="0" max="1000" step="1"></label>
+
+  <h2>Show</h2>
+  <label class="check"><input type="checkbox" id="box-checkbox" checked> The box around the starting gas</label>
+  <label class="check"><input type="checkbox" id="flash-checkbox" checked> The whole flash (a sphere of light)</label>
+  <label class="check"><input type="checkbox" id="wave-checkbox" checked> The light as a wave along one ray</label>
+
+  <details>
+    <summary>Physics notes</summary>
+    <div id="physics-notes">
+      <p><b>Model.</b> A uniform ball of pressure-free gas ("dust"), mass M, with nothing outside it. This is Oppenheimer and
+        Snyder's (1939) collapsing ball run forwards in time as an expansion; it is an exact solution of Einstein's equations.
+        Inside, every bit of gas moves outward in step with the rest, exactly like a small Friedmann universe with scale
+        factor a(τ) (a = 1 when the light leaves the centre); τ is the time on the gas's own clocks. Outside, space is
+        Schwarzschild's, with r<sub>s</sub> = 2GM/c². The edge falls freely, so its energy per unit mass ε stays fixed:</p>
+      <div class="tex" data-tex="ds^2_{\rm inside}=-c^2d\tau^2+a(\tau)^2\left[\frac{d\chi^2}{1-K\chi^2}+\chi^2d\Omega^2\right],\qquad K=\frac{1-\varepsilon^2}{R_0^2}"></div>
+      <div class="tex" data-tex="\left(\frac{dR}{d\tau}\right)^2=c^2\left(\frac{r_s}{R}-(1-\varepsilon^2)\right),\quad R=a R_0,\qquad \varepsilon=\frac{\sqrt{1-r_s/R_0}}{\sqrt{1-v_0^2/c^2}}"></div>
+      <p>R is the edge's areal radius (its surface area is 4πR²), R₀ its value when the light leaves, and v₀ the edge's speed
+        then, as measured by an observer standing still at the edge. ε &lt; 1: the gas is moving slower than escape speed
+        <span class="tex" data-tex="v_{\rm esc}=c\sqrt{r_s/R_0}"></span>; it stops at R = r<sub>s</sub>/(1 − ε²) and falls
+        back into a black hole. ε ≥ 1: it expands forever. The page integrates these step by step (fourth-order Runge–Kutta);
+        light moves outward through the gas by <span class="tex" data-tex="d\chi/d\tau=c\sqrt{1-K\chi^2}/a"></span>, and outside
+        by <span class="tex" data-tex="dr/dt=c\,(1-r_s/r)"></span>.</p>
+
+      <p><b>The redshift in three steps.</b> Following the light from the centre to far away:</p>
+      <div class="tex" data-tex="1+z=\underbrace{\frac{a_{\rm exit}}{a_{\rm emit}}}_{\text{1. inside the gas}}\;\times\;\underbrace{\frac{\varepsilon-u^r}{\sqrt{1-r_s/R_{\rm exit}}}}_{\text{2. moving edge}\to\text{still}}\;\times\;\underbrace{\frac{1}{\sqrt{1-r_s/R_{\rm exit}}}}_{\text{3. climb to far away}}"></div>
+      <p>1. Each bit of gas the light passes is moving away from the bit behind it, so the gas measures the light stretched
+        by the growth of the scale factor, just as in the expanding universe. 2. At the edge, swap the gas observer (moving
+        outward with <span class="tex" data-tex="u^r=\frac{1}{c}\frac{dR}{d\tau}"></span>) for an observer standing still at the
+        same place. The still observer is not running away from the light, so measures it bluer: an ordinary Doppler shift,
+        <span class="tex" data-tex="\sqrt{(1-v/c)/(1+v/c)}"></span>. 3. From that still observer to one far away is the
+        familiar gravitational redshift. The product does not depend on how it is split. The split itself is a choice of
+        observers; general relativity has no unique way to call part of a redshift "Doppler" and part "gravitational"
+        (Bunn &amp; Hogg 2009).</p>
+
+      <p><b>Comparisons.</b> <i>Held still:</i> dust can't stand still, so this is a ball of the same mass and size held up
+        by pressure, with uniform density (Schwarzschild's 1916 interior solution). Light from its centre arrives with
+        <span class="tex" data-tex="1+z=\left[\tfrac32\sqrt{1-r_s/R_0}-\tfrac12\right]^{-1}"></span> (possible only for
+        R₀ &gt; 9r<sub>s</sub>/8, Buchdahl's limit). The pressure gravitates too, so this is a fair but not perfect comparison.
+        <i>Gravity off:</i> with no gravity, space is flat; the light leaves an emitter at rest and reaches an observer at rest,
+        so 1 + z = 1 exactly, however fast the gas flies apart. The stretching in step 1 is then undone exactly in step 2.</p>
+
+      <p><b>What it shows.</b> The light arrives redshifted only because of gravity. A ball that is thinning out lets the light
+        out with <i>less</i> redshift than a still one: its gravity well gets shallower while the light climbs (in
+        cosmology, the integrated Sachs–Wolfe effect). A ball falling inward does the opposite.</p>
+
+      <p class="warning"><b>Visual choices (not physics)</b></p>
+      <p>• <b>Distances</b> are drawn at the areal radius r (true scale, km). <b>"Now"</b> means the far-away observer's time t
+        outside the gas; inside it, the gas's own time τ, matched to t at the edge (the edge's clock runs at
+        <span class="tex" data-tex="d\tau/dt=(1-r_s/R)/\varepsilon"></span>).</p>
+      <p>• <b>Colour of the light</b> is the wavelength measured where the light is: by the gas inside it, by observers
+        standing still outside it. That is why it jumps at the edge (step 2).</p>
+      <p>• <b>Wave size</b>: 500 nm is drawn 12 km long (2.4 × 10¹⁰ times too long). <b>Playback speed</b> is only for display.</p>
+      <p>• <b>Gas</b> is drawn as specks that move with it; their brightness follows its density.</p>
+
+      <p><b>Limits.</b> Real gas has pressure, which this model leaves out; a few solar masses in 150 km is far denser than any
+        gas (it is a thought experiment). The ball must start outside its own horizon (R₀ &gt; r<sub>s</sub>; the page keeps
+        R₀ ≥ 1.25 r<sub>s</sub>). If the gas falls inward fast enough, it forms a black hole before the light gets out, and
+        the light is trapped.</p>
+
+      <p><b>Sources.</b> J. R. Oppenheimer &amp; H. Snyder (1939), "On Continued Gravitational Contraction", Phys. Rev. 56, 455,
+        <a href="https://doi.org/10.1103/PhysRev.56.455">doi:10.1103/PhysRev.56.455</a>. C. Misner, K. Thorne &amp; J. Wheeler,
+        <i>Gravitation</i> (1973), ch. 32. K. Schwarzschild (1916), Sitzungsber. Preuss. Akad. Wiss. Berlin, 424 (constant-density
+        interior), English translation <a href="https://arxiv.org/abs/physics/9912033">arXiv:physics/9912033</a>.
+        E. F. Bunn &amp; D. W. Hogg (2009), "The kinematic origin of the cosmological redshift", Am. J. Phys. 77, 688,
+        <a href="https://arxiv.org/abs/0808.1081">arXiv:0808.1081</a>. Colours: CIE 1931 fit by Wyman, Sloan &amp; Shirley (2013).
+        Constants: IAU 2015 GM☉, CODATA 2018 G, exact SI c. Checks: exact cycloid solutions and a numerical
+        Tolman–Oppenheimer–Volkoff integration in <code>physics/reference-values.md</code>.</p>
+    </div>
+  </details>
+</section>
+
+<section id="readout" class="panel">
+  <h2 style="margin-top:0">Far away, the light arrives…</h2>
+  <p id="verdict"></p>
+  <table id="steps-table">
+    <thead><tr><th>Step</th><th style="text-align:right">z</th><th style="text-align:right">Wavelength after</th></tr></thead>
+    <tbody id="steps-body"></tbody>
+  </table>
+  <p class="note">z &gt; 0 is a redshift (longer wavelength), z &lt; 0 a blueshift. Steps multiply: 1 + z = (1 + z₁)(1 + z₂)(1 + z₃).</p>
+
+  <h2>Wavelength along the way</h2>
+  <canvas id="wavelength-plot" aria-label="Wavelength measured along the light's path"></canvas>
+  <p class="note"><span class="key" style="background:var(--gas)"></span>expanding gas (measured by the gas, then by still observers)
+    <span class="key" style="background:var(--still)"></span>same ball held still</p>
+
+  <h2>Now</h2>
+  <dl>
+    <dt>Far-away time</dt><dd id="readout-far-time"></dd>
+    <dt>Gas clock</dt><dd id="readout-gas-time"></dd>
+    <dt>Gas edge</dt><dd id="readout-edge"></dd>
+    <dt>Gas density</dt><dd id="readout-density"></dd>
+    <dt>Light at</dt><dd id="readout-light"></dd>
+    <dt>Measured there</dt><dd id="readout-measured"></dd>
+    <dt>The gas will</dt><dd id="readout-fate"></dd>
+  </dl>
+</section>
+
+<footer>
+  Open source under the <a href="https://github.com/dansternofbeyer/spacetime-visualizations/blob/main/LICENSE">MIT License</a>.
+  <span class="footer-extra">Model: Oppenheimer &amp; Snyder (1939). Built with three.js, KaTeX and Astropy.</span>
+  <a href="https://github.com/dansternofbeyer/spacetime-visualizations/blob/main/CREDITS.md">Full credits</a>.
+</footer>
+
+<script>
+// ===== PHYSICS CORE START =====
+// Physics notes: Oppenheimer–Snyder dust ball (uniform, pressure-free), run forwards as an expansion. Inside: Friedmann
+// dust, ds² = −c²dτ² + a²[dχ²/(1 − Kχ²) + χ²dΩ²], with χ the areal radius at a = 1 (the edge sits at χ = R0).
+// Outside: Schwarzschild, r_s = 2GM/c². The edge is a radial geodesic with energy per unit mass ε.
+// Light leaves the centre at τ = t = 0, when the edge is at R0 moving at v0 (measured by a static observer there).
+// Sources: Oppenheimer & Snyder, Phys. Rev. 56, 455 (1939); MTW (1973) ch. 32; Schwarzschild (1916) interior.
+// Constants: IAU 2015 nominal GM_sun, CODATA 2018 G, exact c. Units: km, ms, solar masses.
+
+const PhysicsConstants = {
+  speedOfLight: 299792458,                 // m/s, exact
+  speedOfLightKmPerMs: 299.792458,         // km/ms, exact
+  solarGM: 1.3271244e20,                   // m^3 s^-2, IAU 2015 nominal
+  gravitationalConstant: 6.67430e-11,      // m^3 kg^-1 s^-2, CODATA 2018
+  waterDensity: 1000,                      // kg/m^3, for comparison only
+};
+
+/** Fourth-order Runge–Kutta step for a system of equations. */
+function rungeKuttaStep(rates, x, state, step) {
+  const shifted = (base, slope, factor) => base.map((value, index) => value + factor * slope[index]);
+  const k1 = rates(x, state);
+  const k2 = rates(x + step / 2, shifted(state, k1, step / 2));
+  const k3 = rates(x + step / 2, shifted(state, k2, step / 2));
+  const k4 = rates(x + step, shifted(state, k3, step));
+  return state.map((value, index) => value + step / 6 * (k1[index] + 2 * k2[index] + 2 * k3[index] + k4[index]));
+}
+
+const PhysicsCore = {
+  /** Schwarzschild radius r_s = 2GM/c², in km. */
+  schwarzschildRadiusKm(massInSolarMasses) {
+    return 2 * PhysicsConstants.solarGM * massInSolarMasses / PhysicsConstants.speedOfLight ** 2 / 1000;
+  },
+
+  /** Escape speed at areal radius R, as a fraction of c, measured by a static observer there: √(r_s/R). */
+  escapeSpeedOverC(schwarzschildRadius, radius) {
+    return Math.sqrt(schwarzschildRadius / radius);
+  },
+
+  /** Energy per unit rest mass ε of the edge: γ √(1 − r_s/R0). ε < 1 bound, ε ≥ 1 escapes. */
+  edgeEnergy(schwarzschildRadius, radius, speedOverC) {
+    return Math.sqrt(1 - schwarzschildRadius / radius) / Math.sqrt(1 - speedOverC * speedOverC);
+  },
+
+  /** Largest radius a bound ball reaches, r_s/(1 − ε²); Infinity if it escapes. */
+  maximumRadius(schwarzschildRadius, energy) {
+    return energy < 1 ? schwarzschildRadius / (1 - energy * energy) : Infinity;
+  },
+
+  /** Mass density in kg/m³ of M solar masses spread evenly through a ball of areal radius R (km). */
+  densityKgPerM3(massInSolarMasses, radiusKm) {
+    const massKg = PhysicsConstants.solarGM / PhysicsConstants.gravitationalConstant * massInSolarMasses;
+    return massKg / (4 / 3 * Math.PI * (radiusKm * 1000) ** 3);
+  },
+
+  /** √(−g_tt) of a static uniform-density ball (Schwarzschild interior), at radius r; the exterior value outside. */
+  staticBallLapse(schwarzschildRadius, ballRadius, radius) {
+    if (radius >= ballRadius) return Math.sqrt(1 - schwarzschildRadius / radius);
+    return 1.5 * Math.sqrt(1 - schwarzschildRadius / ballRadius)
+      - 0.5 * Math.sqrt(1 - schwarzschildRadius * radius * radius / ballRadius ** 3);
+  },
+
+  /** Redshift of light from the centre of the static ball to infinity; NaN past Buchdahl's limit (R ≤ 9 r_s/8). */
+  staticBallCentreRedshift(schwarzschildRadius, ballRadius) {
+    if (ballRadius <= 9 / 8 * schwarzschildRadius) return NaN;
+    return 1 / this.staticBallLapse(schwarzschildRadius, ballRadius, 0) - 1;
+  },
+
+  /**
+   * Follows the light from the centre to endRadiusKm.
+   * Inside the gas the independent variable is the light's comoving radius χ (so the exit at χ = R0 is hit exactly);
+   * outside it is the far-away time t. Returns the three redshift factors and samples for drawing.
+   */
+  solveDustBall({ massInSolarMasses, initialRadiusKm, edgeSpeedOverC, endRadiusKm,
+    interiorSteps = 4000, exteriorSteps = 3000 }) {
+    const c = PhysicsConstants.speedOfLightKmPerMs;
+    const rs = this.schwarzschildRadiusKm(massInSolarMasses);
+    const R0 = initialRadiusKm;
+    const energy = this.edgeEnergy(rs, R0, edgeSpeedOverC);
+    const curvature = (1 - energy * energy) / (R0 * R0);
+    const pull = c * c * rs / (2 * R0 ** 3);                  // d²a/dτ² = −pull / a²
+    const lapseSquared = (radius) => 1 - rs / radius;
+    const initialRate = c * Math.sqrt(lapseSquared(R0)) * edgeSpeedOverC / Math.sqrt(1 - edgeSpeedOverC ** 2) / R0; // da/dτ
+
+    const samples = { farTime: [], gasTime: [], scaleFactor: [], photonRadius: [], insideGas: [] };
+    const record = (farTime, gasTime, scaleFactor, photonRadius, insideGas) => {
+      samples.farTime.push(farTime); samples.gasTime.push(gasTime); samples.scaleFactor.push(scaleFactor);
+      samples.photonRadius.push(photonRadius); samples.insideGas.push(insideGas);
+    };
+
+    // Inside: state [a, da/dτ, τ, t] as functions of χ.
+    const interiorRates = (chi, [a, rate]) => {
+      const gasTimePerChi = a / (c * Math.sqrt(1 - curvature * chi * chi));
+      return [rate * gasTimePerChi, -pull / (a * a) * gasTimePerChi, gasTimePerChi,
+        energy / lapseSquared(a * R0) * gasTimePerChi];
+    };
+    let state = [1, initialRate, 0, 0];
+    record(0, 0, 1, 0, true);
+    const chiStep = R0 / interiorSteps;
+    for (let index = 0; index < interiorSteps; index++) {
+      const chi = index * chiStep;
+      state = rungeKuttaStep(interiorRates, chi, state, chiStep);
+      if (!(state[0] * R0 > rs * 1.0001)) {
+        return { trapped: true, schwarzschildRadius: rs, energy, curvature, samples };
+      }
+      record(state[3], state[2], state[0], state[0] * (chi + chiStep), true);
+    }
+    const [exitScale, exitRate, exitGasTime, exitFarTime] = state;
+    const exitRadius = exitScale * R0;
+    const edgeVelocity = exitRate * R0 / c;                      // u^r = (dR/dτ)/c
+    const exitLapse = Math.sqrt(lapseSquared(exitRadius));
+    const factors = {
+      inside: exitScale,                                         // gas observers: a(exit)/a(emit)
+      observerSwitch: (energy - edgeVelocity) / exitLapse,       // moving edge → static observer there
+      climb: 1 / exitLapse,                                      // static at the edge → infinity
+    };
+    factors.total = factors.inside * factors.observerSwitch * factors.climb;
+
+    // Outside: state [a, da/dτ, τ, r] as functions of t.
+    const exteriorRates = (t, [a, rate, , radius]) => {
+      const gasTimePerFarTime = Math.max(lapseSquared(a * R0), 0) / energy;
+      return [rate * gasTimePerFarTime, -pull / (a * a) * gasTimePerFarTime, gasTimePerFarTime, c * lapseSquared(radius)];
+    };
+    let outside = [exitScale, exitRate, exitGasTime, exitRadius];
+    let farTime = exitFarTime;
+    const timeStep = Math.max(endRadiusKm - exitRadius, 1) / c / exteriorSteps;
+    let arrivalFarTime = NaN;
+    for (let index = 0; index < 3 * exteriorSteps; index++) {
+      const next = rungeKuttaStep(exteriorRates, farTime, outside, timeStep);
+      if (next[3] >= endRadiusKm) {
+        const fraction = (endRadiusKm - outside[3]) / (next[3] - outside[3]);
+        arrivalFarTime = farTime + fraction * timeStep;
+        const blend = (index2) => outside[index2] + fraction * (next[index2] - outside[index2]);
+        record(arrivalFarTime, blend(2), blend(0), endRadiusKm, false);
+        break;
+      }
+      outside = next;
+      farTime += timeStep;
+      record(farTime, outside[2], outside[0], outside[3], false);
+    }
+
+    return {
+      trapped: false, schwarzschildRadius: rs, energy, curvature, samples, factors,
+      exit: { scaleFactor: exitScale, radius: exitRadius, edgeVelocity, gasTime: exitGasTime, farTime: exitFarTime },
+      arrivalFarTime,
+    };
+  },
+
+  /** Wavelength measured where the light is, ÷ wavelength emitted: by the gas inside, by static observers outside. */
+  measuredWavelengthRatio(solution, scaleFactor, photonRadius, insideGas) {
+    if (insideGas) return scaleFactor;
+    return solution.factors.total * Math.sqrt(1 - solution.schwarzschildRadius / photonRadius);
+  },
+};
+
+// Expected values come from physics/reference-values.json (exact cycloid / Einstein–de Sitter solutions and a TOV
+// integration, computed independently in reference_values.py). v0 is given as a fraction of the escape speed.
+const dustBallCase = (mass, escapeFraction, endRadiusKm = 450) => PhysicsCore.solveDustBall({
+  massInSolarMasses: mass, initialRadiusKm: 150, endRadiusKm,
+  edgeSpeedOverC: escapeFraction * PhysicsCore.escapeSpeedOverC(PhysicsCore.schwarzschildRadiusKm(mass), 150),
+});
+const dustBallSource = "Exact cycloid / Einstein–de Sitter solution (reference_values.py)";
+
+const PhysicsSelfTests = [
+  { name: "Schwarzschild radius of the Sun (m)", actual: () => PhysicsCore.schwarzschildRadiusKm(1) * 1000,
+    expected: 2953.2500761002498, relativeTolerance: 1e-9, refKey: "sun.schwarzschild_radius_m", source: "Astropy constants" },
+  { name: "Static ball, 1 M☉, 150 km: redshift centre → ∞", actual: () => PhysicsCore.staticBallCentreRedshift(PhysicsCore.schwarzschildRadiusKm(1), 150),
+    expected: 0.015063188026807062, relativeTolerance: 1e-7, refKey: "static_ball.m1.centre_redshift", source: "Numerical TOV integration (SciPy)" },
+  { name: "Static ball, 5 M☉, 150 km: redshift centre → ∞", actual: () => PhysicsCore.staticBallCentreRedshift(PhysicsCore.schwarzschildRadiusKm(5), 150),
+    expected: 0.08195087259134226, relativeTolerance: 1e-7, refKey: "static_ball.m5.centre_redshift", source: "Numerical TOV integration (SciPy)" },
+  { name: "Dust ball 5 M☉, edge at rest: total redshift", actual: () => dustBallCase(5, 0).factors.total - 1,
+    expected: 0.08425239087888658, relativeTolerance: 1e-6, refKey: "dust_ball.m5_v0p0.total_redshift", source: dustBallSource },
+  { name: "Dust ball 5 M☉, ½ escape speed: total redshift", actual: () => dustBallCase(5, 0.5).factors.total - 1,
+    expected: 0.067284581342546, relativeTolerance: 1e-6, refKey: "dust_ball.m5_v0p5.total_redshift", source: dustBallSource },
+  { name: "Dust ball 5 M☉, escape speed: total redshift", actual: () => dustBallCase(5, 1).factors.total - 1,
+    expected: 0.05282905774694613, relativeTolerance: 1e-6, refKey: "dust_ball.m5_v1p0.total_redshift", source: dustBallSource },
+  { name: "Dust ball 5 M☉, 1.5 × escape speed: total redshift", actual: () => dustBallCase(5, 1.5).factors.total - 1,
+    expected: 0.040029919633501665, relativeTolerance: 1e-6, refKey: "dust_ball.m5_v1p5.total_redshift", source: dustBallSource },
+  { name: "Dust ball 1 M☉, escape speed: total redshift", actual: () => dustBallCase(1, 1).factors.total - 1,
+    expected: 0.012484025407082822, relativeTolerance: 1e-6, refKey: "dust_ball.m1_v1p0.total_redshift", source: dustBallSource },
+  { name: "Dust ball 10 M☉, 1.5 × escape speed: total redshift", actual: () => dustBallCase(10, 1.5).factors.total - 1,
+    expected: 0.0570531326527437, relativeTolerance: 1e-6, refKey: "dust_ball.m10_v1p5.total_redshift", source: dustBallSource },
+  { name: "Dust ball 20 M☉, falling in at 0.3 × escape: total redshift", actual: () => dustBallCase(20, -0.3).factors.total - 1,
+    expected: 0.8649555161844644, relativeTolerance: 1e-6, refKey: "dust_ball.m20_vminus0p3.total_redshift", source: dustBallSource },
+  { name: "5 M☉, escape: step 1 (inside the gas), 1 + z", actual: () => dustBallCase(5, 1).factors.inside,
+    expected: 1.338364571382246, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.inside_factor", source: dustBallSource },
+  { name: "5 M☉, escape: step 2 (edge → still observer), 1 + z", actual: () => dustBallCase(5, 1).factors.observerSwitch,
+    expected: 0.7571702752665244, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.switch_factor", source: dustBallSource },
+  { name: "5 M☉, escape: step 3 (climb to far away), 1 + z", actual: () => dustBallCase(5, 1).factors.climb,
+    expected: 1.0389385829979785, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.climb_factor", source: dustBallSource },
+  { name: "5 M☉, escape: edge radius when the light leaves (km)", actual: () => dustBallCase(5, 1).exit.radius,
+    expected: 200.7546857073369, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.exit_radius_km", source: dustBallSource },
+  { name: "5 M☉, escape: gas-clock time when the light leaves (ms)", actual: () => dustBallCase(5, 1).exit.gasTime,
+    expected: 0.5829435589775495, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.exit_gas_time_ms", source: dustBallSource },
+  { name: "5 M☉, escape: far-away time when the light leaves (ms)", actual: () => dustBallCase(5, 1).exit.farTime,
+    expected: 0.6367828155452484, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.exit_far_time_ms", source: dustBallSource },
+  { name: "5 M☉, escape: far-away time when the light reaches 450 km (ms)", actual: () => dustBallCase(5, 1).arrivalFarTime,
+    expected: 1.5100521552651813, relativeTolerance: 1e-7, refKey: "dust_ball.m5_v1p0.far_time_at_450km_ms", source: dustBallSource },
+  { name: "Gravity off (M → 0), edge at 0.3c: no net shift", actual: () => PhysicsCore.solveDustBall({
+      massInSolarMasses: 1e-9, initialRadiusKm: 150, edgeSpeedOverC: 0.3, endRadiusKm: 450 }).factors.total - 1,
+    expected: 0, relativeTolerance: 1e-9, source: "Special relativity: emitter and receiver at rest in flat spacetime" },
+  { name: "Gravity off: step 1 alone is the Doppler factor √((1 + v)/(1 − v)), v = 0.3c (Milne)", actual: () => PhysicsCore.solveDustBall({
+      massInSolarMasses: 1e-9, initialRadiusKm: 150, edgeSpeedOverC: 0.3, endRadiusKm: 450 }).factors.inside,
+    expected: Math.sqrt(1.3 / 0.7), relativeTolerance: 1e-7,
+    source: "Milne universe in Minkowski space: light from the centre at T = τ0 meets the edge (speed v) at T = τ0/(1 − v), where its clock reads τ0/(γ(1 − v))" },
+];
+// ===== PHYSICS CORE END =====
+</script>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+
+// ===== Settings =====
+//
+// Scene units: km. The ray drawn as a wave runs along +x; y is up.
+
+const SMALLEST_HORIZON_MARGIN = 1.25;          // keep R0 ≥ 1.25 r_s (the ball starts well outside its own horizon)
+const MAXIMUM_EDGE_SPEED = 0.95;               // fraction of c
+const GAS_SPECK_COUNT = 2600;
+const WAVE_KM_PER_NM = 12 / 500;               // 500 nm drawn as 12 km (display only)
+const WAVE_AMPLITUDE_KM = 4;
+const HOLD_AT_END_MS_REAL = 1800;              // pause before the flash repeats (real milliseconds)
+const ESCAPE_FRACTION_SLIDER_SCALE = 100;
+
+const viewState = {
+  massInSolarMasses: 5,
+  initialRadiusKm: 150,
+  escapeFraction: 1,
+  emittedWavelengthNm: 500,
+  playbackMsPerSecond: 0.4,
+  paused: false,
+  farTime: 0,
+  holdUntil: 0,
+  showBox: true,
+  showFlash: true,
+  showWave: true,
+};
+
+let solution = null;
+let endRadiusKm = 450;
+
+const schwarzschildRadius = () => PhysicsCore.schwarzschildRadiusKm(viewState.massInSolarMasses);
+const largestMass = (radiusKm) => radiusKm / SMALLEST_HORIZON_MARGIN / PhysicsCore.schwarzschildRadiusKm(1);
+const escapeSpeed = () => PhysicsCore.escapeSpeedOverC(schwarzschildRadius(), viewState.initialRadiusKm);
+const edgeSpeed = () => {
+  const speed = viewState.escapeFraction * escapeSpeed();
+  return Math.max(-MAXIMUM_EDGE_SPEED, Math.min(MAXIMUM_EDGE_SPEED, speed));
+};
+
+/** Solves the model for the current controls; widens the drawing if the light leaves the gas far out. */
+function solveModel() {
+  viewState.massInSolarMasses = Math.min(viewState.massInSolarMasses, largestMass(viewState.initialRadiusKm));
+  const settings = { massInSolarMasses: viewState.massInSolarMasses, initialRadiusKm: viewState.initialRadiusKm, edgeSpeedOverC: edgeSpeed() };
+  endRadiusKm = 3 * viewState.initialRadiusKm;
+  solution = PhysicsCore.solveDustBall({ ...settings, endRadiusKm });
+  if (!solution.trapped && solution.exit.radius > 0.7 * endRadiusKm) {
+    endRadiusKm = 1.6 * solution.exit.radius;
+    solution = PhysicsCore.solveDustBall({ ...settings, endRadiusKm });
+  }
+}
+
+// ===== Small helpers =====
+
+/** Index of the last sample whose time is ≤ value (binary search). */
+function sampleIndexAt(times, value) {
+  let low = 0;
+  let high = times.length - 1;
+  if (value >= times[high]) return high;
+  while (high - low > 1) { const middle = (low + high) >> 1; if (times[middle] <= value) low = middle; else high = middle; }
+  return low;
+}
+
+/** The model's state at far-away time t, interpolated between samples. */
+function stateAt(farTime) {
+  const s = solution.samples;
+  const index = sampleIndexAt(s.farTime, farTime);
+  const next = Math.min(index + 1, s.farTime.length - 1);
+  const span = s.farTime[next] - s.farTime[index];
+  const fraction = span > 0 ? Math.min(Math.max((farTime - s.farTime[index]) / span, 0), 1) : 0;
+  const blend = (list) => list[index] + fraction * (list[next] - list[index]);
+  return {
+    index, farTime, gasTime: blend(s.gasTime), scaleFactor: blend(s.scaleFactor), photonRadius: blend(s.photonRadius),
+    insideGas: s.insideGas[next] && s.insideGas[index],
+  };
+}
+
+/** Last far-away time the animation shows. Trapped light: stop before the edge's clock freezes at the horizon. */
+function animationEndTime() {
+  const times = solution.samples.farTime;
+  const last = times[times.length - 1];
+  return solution.trapped ? Math.min(last, 8 * viewState.initialRadiusKm / PhysicsConstants.speedOfLightKmPerMs) : last;
+}
+
+function measuredRatio(state) {
+  if (solution.trapped) return state.scaleFactor;
+  return PhysicsCore.measuredWavelengthRatio(solution, state.scaleFactor, state.photonRadius, state.insideGas);
+}
+
+const formatPercent = (z) => z === 0 ? "0" : `${z >= 0 ? "+" : "−"}${Math.abs(100 * z) < 0.01 ? Math.abs(100 * z).toExponential(1) : Math.abs(100 * z).toFixed(2)}%`;
+const formatNm = (nm) => `${nm.toFixed(1)} nm`;
+const formatMs = (ms) => `${ms.toFixed(3)} ms`;
+function formatScientific(value, digits = 2) {
+  const exponent = Math.floor(Math.log10(Math.abs(value)));
+  const mantissa = value / 10 ** exponent;
+  const superscripts = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+  return `${mantissa.toFixed(digits)} × 10${String(exponent).split("").map((character) => superscripts[character]).join("")}`;
+}
+
+// ===== Colour of light (CIE 1931 fit by Wyman, Sloan & Shirley 2013) =====
+
+function piecewiseGaussian(wavelength, mean, widthBelow, widthAbove) {
+  const scaled = (wavelength - mean) / (wavelength < mean ? widthBelow : widthAbove);
+  return Math.exp(-0.5 * scaled * scaled);
+}
+
+function wavelengthToLinearRgb(wavelengthNm) {
+  if (!(wavelengthNm >= 380 && wavelengthNm <= 780)) return { r: 0.22, g: 0.22, b: 0.24 };
+  const x = 1.056 * piecewiseGaussian(wavelengthNm, 599.8, 37.9, 31.0) + 0.362 * piecewiseGaussian(wavelengthNm, 442.0, 16.0, 26.7)
+    - 0.065 * piecewiseGaussian(wavelengthNm, 501.1, 20.4, 26.2);
+  const y = 0.821 * piecewiseGaussian(wavelengthNm, 568.8, 46.9, 40.5) + 0.286 * piecewiseGaussian(wavelengthNm, 530.9, 16.3, 31.1);
+  const z = 1.217 * piecewiseGaussian(wavelengthNm, 437.0, 11.8, 36.0) + 0.681 * piecewiseGaussian(wavelengthNm, 459.0, 26.0, 13.8);
+  let red = 3.2406 * x - 1.5372 * y - 0.4986 * z;
+  let green = -0.9689 * x + 1.8758 * y + 0.0415 * z;
+  let blue = 0.0557 * x - 0.2040 * y + 1.0570 * z;
+  const lowest = Math.min(red, green, blue);
+  if (lowest < 0) { red -= lowest; green -= lowest; blue -= lowest; }
+  const highest = Math.max(red, green, blue);
+  const edgeFade = wavelengthNm < 420 ? 0.3 + 0.7 * (wavelengthNm - 380) / 40 : wavelengthNm > 700 ? 0.3 + 0.7 * (780 - wavelengthNm) / 80 : 1;
+  return { r: red / highest * edgeFade, g: green / highest * edgeFade, b: blue / highest * edgeFade };
+}
+
+function linearToCss({ r, g, b }) {
+  const encode = (channel) => Math.round(255 * (channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055));
+  return `rgb(${encode(r)}, ${encode(g)}, ${encode(b)})`;
+}
+
+const lightColor = (wavelengthNm, target = new THREE.Color()) => {
+  const { r, g, b } = wavelengthToLinearRgb(wavelengthNm);
+  return target.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+};
+const swatch = (wavelengthNm) => `<span class="swatch" style="background:${linearToCss(wavelengthToLinearRgb(wavelengthNm))}"></span>`;
+
+// ===== Scene setup =====
+
+const container = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.style.position = "fixed";
+labelRenderer.domElement.style.inset = "0";
+labelRenderer.domElement.style.pointerEvents = "none";
+document.body.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070d);
+const camera = new THREE.PerspectiveCamera(45, 1, 1, 20000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+function placeCamera() {
+  const size = endRadiusKm;
+  controls.target.set(size * 0.38, -size * 0.05, 0);
+  camera.position.set(size * 0.2, size * 0.75, size * 1.75);
+}
+
+function makeLabel(text, className = "label") {
+  const element = document.createElement("div");
+  element.className = className;
+  element.textContent = text;
+  return new CSS2DObject(element);
+}
+
+function clearGroup(group) {
+  for (const child of [...group.children]) {
+    child.traverse((object) => { if (object.isCSS2DObject) object.removeFromParent(); });
+    group.remove(child);
+    if (child.geometry) child.geometry.dispose();
+  }
+}
+
+const staticGroup = new THREE.Group();    // box, markers, ticks: rebuilt when the controls change
+scene.add(staticGroup);
+
+// ===== The gas =====
+
+/** Evenly spread specks in a unit ball, from a fixed seed so they don't jump when the controls change. */
+function makeSpeckPositions(count) {
+  let seed = 12345;
+  const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const positions = new Float32Array(count * 3);
+  for (let index = 0; index < count; index++) {
+    let x, y, z;
+    do { x = 2 * random() - 1; y = 2 * random() - 1; z = 2 * random() - 1; } while (x * x + y * y + z * z > 1);
+    positions.set([x, y, z], 3 * index);
+  }
+  return positions;
+}
+
+function makeSpeckTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+const speckGeometry = new THREE.BufferGeometry();
+speckGeometry.setAttribute("position", new THREE.BufferAttribute(makeSpeckPositions(GAS_SPECK_COUNT), 3));
+const speckMaterial = new THREE.PointsMaterial({ color: 0xe0a868, size: 5, map: makeSpeckTexture(), transparent: true,
+  depthWrite: false, blending: THREE.AdditiveBlending });
+const gasSpecks = new THREE.Points(speckGeometry, speckMaterial);
+scene.add(gasSpecks);
+
+const gasShell = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32),
+  new THREE.MeshBasicMaterial({ color: 0xe0a868, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide }));
+scene.add(gasShell);
+const gasOutline = new THREE.LineLoop(
+  new THREE.BufferGeometry().setFromPoints(Array.from({ length: 129 }, (_, index) => {
+    const angle = index / 128 * 2 * Math.PI;
+    return new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+  })),
+  new THREE.LineBasicMaterial({ color: 0xe0a868, transparent: true, opacity: 0.8 }));
+scene.add(gasOutline);
+const gasEdgeLabel = makeLabel("edge of the gas", "label faint");
+scene.add(gasEdgeLabel);
+
+function updateGas(state) {
+  const radius = state.scaleFactor * viewState.initialRadiusKm;
+  gasSpecks.scale.setScalar(radius);
+  gasShell.scale.setScalar(radius);
+  gasOutline.scale.setScalar(radius);
+  gasEdgeLabel.position.set(-radius * 0.71, radius * 0.71, 0);
+  // Brightness follows density (∝ 1/a³), relative to the start; a visual choice.
+  speckMaterial.opacity = Math.min(1, 0.85 / state.scaleFactor ** 3) * 0.9 + 0.05;
+}
+
+// ===== The light =====
+
+const flashShell = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32),
+  new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.035, depthWrite: false, side: THREE.DoubleSide }));
+scene.add(flashShell);
+const flashRing = new THREE.LineLoop(
+  new THREE.BufferGeometry().setFromPoints(Array.from({ length: 129 }, (_, index) => {
+    const angle = index / 128 * 2 * Math.PI;
+    return new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+  })),
+  new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 }));
+scene.add(flashRing);
+const photonHead = new THREE.Mesh(new THREE.SphereGeometry(3, 20, 14), new THREE.MeshBasicMaterial());
+scene.add(photonHead);
+
+const waveMaterial = new LineMaterial({ linewidth: 2.5, vertexColors: true, transparent: true });
+let waveLine = null;
+
+/** Builds the wave along +x from the samples: crest spacing = measured wavelength × WAVE_KM_PER_NM. */
+function buildWave() {
+  if (waveLine) { scene.remove(waveLine); waveLine.geometry.dispose(); }
+  const s = solution.samples;
+  const positions = [];
+  const colors = [];
+  const color = new THREE.Color();
+  let phase = 0;
+  for (let index = 0; index < s.farTime.length; index++) {
+    const ratio = measuredRatio({ scaleFactor: s.scaleFactor[index], photonRadius: s.photonRadius[index], insideGas: s.insideGas[index] });
+    const wavelengthNm = viewState.emittedWavelengthNm * ratio;
+    if (index > 0) phase += 2 * Math.PI * Math.abs(s.photonRadius[index] - s.photonRadius[index - 1]) / (wavelengthNm * WAVE_KM_PER_NM);
+    positions.push(s.photonRadius[index], WAVE_AMPLITUDE_KM * Math.sin(phase), 0);
+    lightColor(wavelengthNm, color);
+    colors.push(color.r, color.g, color.b);
+  }
+  const geometry = new LineGeometry();
+  geometry.setPositions(positions);
+  geometry.setColors(colors);
+  waveLine = new Line2(geometry, waveMaterial);
+  waveLine.userData.segmentCount = s.farTime.length - 1;
+  scene.add(waveLine);
+}
+
+function updateLight(state) {
+  const wavelengthNm = viewState.emittedWavelengthNm * measuredRatio(state);
+  const color = lightColor(wavelengthNm);
+  photonHead.material.color.copy(color);
+  photonHead.position.set(state.photonRadius, 0, 0);
+  flashShell.material.color.copy(color);
+  flashShell.scale.setScalar(Math.max(state.photonRadius, 0.01));
+  flashShell.visible = viewState.showFlash && state.photonRadius > 0.5;
+  flashRing.material.color.copy(color);
+  flashRing.scale.setScalar(Math.max(state.photonRadius, 0.01));
+  flashRing.visible = flashShell.visible;
+  if (waveLine) {
+    waveLine.visible = viewState.showWave;
+    waveLine.geometry.instanceCount = Math.max(1, Math.min(state.index + 1, waveLine.userData.segmentCount));
+  }
+}
+
+// ===== Box, markers and distance ticks =====
+
+function buildStaticScene() {
+  clearGroup(staticGroup);
+  const R0 = viewState.initialRadiusKm;
+
+  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * R0, 2 * R0, 2 * R0)),
+    new THREE.LineBasicMaterial({ color: 0x8a94b0, transparent: true, opacity: 0.35 }));
+  box.visible = viewState.showBox;
+  box.name = "box";
+  const boxLabel = makeLabel(`box around the starting gas (${(2 * R0).toFixed(0)} km)`, "label faint");
+  boxLabel.position.set(-R0, R0, R0);
+  box.add(boxLabel);
+  staticGroup.add(box);
+
+  // The edge where the light starts, as a dashed circle.
+  const startCircle = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(Array.from({ length: 129 }, (_, index) => {
+      const angle = index / 128 * 2 * Math.PI;
+      return new THREE.Vector3(R0 * Math.cos(angle), R0 * Math.sin(angle), 0);
+    })),
+    new THREE.LineDashedMaterial({ color: 0x9aa3b8, dashSize: 6, gapSize: 6, transparent: true, opacity: 0.5 }));
+  startCircle.computeLineDistances();
+  staticGroup.add(startCircle);
+
+  // Axis with ticks every 50 km along the ray.
+  const axisPoints = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(endRadiusKm, 0, 0)];
+  const tickStep = endRadiusKm > 700 ? 100 : 50;
+  for (let distance = tickStep; distance <= endRadiusKm; distance += tickStep) {
+    axisPoints.push(new THREE.Vector3(distance, -3, 0), new THREE.Vector3(distance, -9, 0));
+    if (distance % (2 * tickStep) === 0) {
+      const tickLabel = makeLabel(`${distance} km`, "label faint");
+      tickLabel.position.set(distance, -16, 0);
+      staticGroup.add(tickLabel);
+    }
+  }
+  staticGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(axisPoints),
+    new THREE.LineBasicMaterial({ color: 0x55607a })));
+
+  const emitter = new THREE.Mesh(new THREE.SphereGeometry(4, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const emitterLabel = makeLabel("emitter (at the centre, moving with the gas)");
+  emitterLabel.position.set(0, 14, 0);
+  emitter.add(emitterLabel);
+  staticGroup.add(emitter);
+
+  if (!solution.trapped) {
+    const exitMarker = new THREE.Mesh(new THREE.ConeGeometry(4, 10, 16), new THREE.MeshBasicMaterial({ color: 0xe0a868 }));
+    exitMarker.rotation.z = Math.PI;
+    exitMarker.position.set(solution.exit.radius, 14, 0);
+    const exitLabel = makeLabel("light leaves the gas here", "label faint");
+    exitLabel.position.set(0, 10, 0);
+    exitMarker.add(exitLabel);
+    staticGroup.add(exitMarker);
+  }
+
+  const observer = new THREE.Mesh(new THREE.ConeGeometry(5, 14, 16), new THREE.MeshBasicMaterial({ color: 0x8ab4ff }));
+  observer.rotation.z = -Math.PI / 2;
+  observer.position.set(endRadiusKm + 10, 0, 0);
+  const observerLabel = makeLabel("→ on to the far-away observer");
+  observerLabel.position.set(0, -16, 0);
+  observer.add(observerLabel);
+  staticGroup.add(observer);
+}
+
+// ===== Readout =====
+
+const stepsBody = document.getElementById("steps-body");
+
+/** One row: the step's own 1 + z, and the wavelength after it (cumulative). */
+function stepRow(name, factor, className = "", cumulativeFactor = factor) {
+  const wavelength = viewState.emittedWavelengthNm * cumulativeFactor;
+  return `<tr class="${className}"><td>${name}</td><td class="number">${formatPercent(factor - 1)}</td>`
+    + `<td class="number">${swatch(wavelength)}${formatNm(wavelength)}</td></tr>`;
+}
+
+/** The parts of the readout that change only with the controls. */
+function updateResultReadout() {
+  const rs = schwarzschildRadius();
+  const staticRedshift = PhysicsCore.staticBallCentreRedshift(rs, viewState.initialRadiusKm);
+  const verdict = document.getElementById("verdict");
+  if (solution.trapped) {
+    verdict.innerHTML = `<span class="warning">Never.</span> The gas falls in and becomes a black hole before the light gets out.`;
+    stepsBody.innerHTML = stepRow("Emitted at the centre", 1)
+      + (Number.isNaN(staticRedshift) ? "" : stepRow("Same ball held still", 1 + staticRedshift, "compare"));
+    return;
+  }
+  const f = solution.factors;
+  const z = f.total - 1;
+  const word = z >= 0 ? "redshifted" : "blueshifted";
+  const comparison = Number.isNaN(staticRedshift) ? ""
+    : ` A still ball of the same mass and size: ${formatPercent(staticRedshift)}. Gravity off: exactly 0.`;
+  verdict.innerHTML = `<b>${word} by ${formatPercent(z).replace("+", "").replace("−", "")}</b>.${comparison}`;
+  stepsBody.innerHTML = stepRow("Emitted at the centre", 1)
+    + stepRow("1. Through the gas (measured by the gas at the edge)", f.inside)
+    + stepRow("2. Moving edge → observer standing still there", f.observerSwitch, "", f.inside * f.observerSwitch)
+    + stepRow("3. Climb from the edge to far away", f.climb, "", f.total)
+    + stepRow("Total, far away", f.total, "total")
+    + (Number.isNaN(staticRedshift) ? "" : stepRow("Same ball held still (with pressure)", 1 + staticRedshift, "compare"))
+    + stepRow("Gravity switched off", 1, "compare");
+}
+
+function describeFate() {
+  const energy = solution.energy;
+  if (edgeSpeed() < 0) return "fall in and become a black hole";
+  if (energy >= 1) return "expand forever (moving faster than escape speed)";
+  const maximum = PhysicsCore.maximumRadius(solution.schwarzschildRadius, energy);
+  return edgeSpeed() > 0 ? `stop at ${maximum.toFixed(0)} km, then fall back into a black hole`
+    : "fall in and become a black hole";
+}
+
+function updateNowReadout(state) {
+  const set = (id, html) => { document.getElementById(id).innerHTML = html; };
+  const edgeRadius = state.scaleFactor * viewState.initialRadiusKm;
+  set("readout-far-time", formatMs(state.farTime));
+  set("readout-gas-time", formatMs(state.gasTime));
+  set("readout-edge", `${edgeRadius.toFixed(1)} km`);
+  const density = PhysicsCore.densityKgPerM3(viewState.massInSolarMasses, edgeRadius);
+  set("readout-density", `${formatScientific(density)} kg/m³ (${(100 / state.scaleFactor ** 3).toFixed(0)}% of the start)`);
+  set("readout-light", `${state.photonRadius.toFixed(1)} km from the centre, ${state.insideGas ? "inside the gas" : "outside the gas"}`);
+  const wavelength = viewState.emittedWavelengthNm * measuredRatio(state);
+  set("readout-measured", `${swatch(wavelength)}${formatNm(wavelength)}, by ${state.insideGas ? "the gas it is passing" : "an observer standing still there"}`);
+  set("readout-fate", describeFate());
+}
+
+// ===== Wavelength plot =====
+
+const plotCanvas = document.getElementById("wavelength-plot");
+
+function drawPlot(currentState) {
+  const ratio = window.devicePixelRatio || 1;
+  const width = plotCanvas.clientWidth;
+  const height = plotCanvas.clientHeight;
+  if (!width) return;
+  plotCanvas.width = width * ratio;
+  plotCanvas.height = height * ratio;
+  const context = plotCanvas.getContext("2d");
+  context.scale(ratio, ratio);
+  context.clearRect(0, 0, width, height);
+
+  const s = solution.samples;
+  const rs = schwarzschildRadius();
+  const R0 = viewState.initialRadiusKm;
+  const expanding = s.farTime.map((_, index) => ({ r: s.photonRadius[index],
+    value: measuredRatio({ scaleFactor: s.scaleFactor[index], photonRadius: s.photonRadius[index], insideGas: s.insideGas[index] }) }));
+  const staticCentre = PhysicsCore.staticBallLapse(rs, R0, 0);
+  const still = Number.isNaN(PhysicsCore.staticBallCentreRedshift(rs, R0)) ? []
+    : Array.from({ length: 201 }, (_, index) => {
+      const r = index / 200 * endRadiusKm;
+      return { r, value: PhysicsCore.staticBallLapse(rs, R0, r) / staticCentre };
+    });
+  const values = [1, ...expanding.map((point) => point.value), ...still.map((point) => point.value)];
+  let low = Math.min(...values);
+  let high = Math.max(...values);
+  const padding = Math.max((high - low) * 0.1, 0.005);
+  low -= padding; high += padding;
+
+  const left = 40, right = width - 8, top = 8, bottom = height - 22;
+  const toX = (r) => left + r / endRadiusKm * (right - left);
+  const toY = (value) => bottom - (value - low) / (high - low) * (bottom - top);
+
+  context.font = "10.5px system-ui, sans-serif";
+  context.fillStyle = "#9aa3b8";
+  context.strokeStyle = "rgba(154,163,184,0.35)";
+  context.lineWidth = 1;
+  context.beginPath(); context.moveTo(left, top); context.lineTo(left, bottom); context.lineTo(right, bottom); context.stroke();
+  context.textAlign = "right";
+  for (const value of [low + padding, 1, high - padding]) {
+    context.fillText(`${(viewState.emittedWavelengthNm * value).toFixed(0)}`, left - 4, toY(value) + 3);
+  }
+  context.save(); context.translate(10, (top + bottom) / 2); context.rotate(-Math.PI / 2); context.textAlign = "center";
+  context.fillText("nm", 0, 0); context.restore();
+  context.textAlign = "center";
+  for (let r = 0; r <= endRadiusKm; r += endRadiusKm > 700 ? 200 : 100) context.fillText(`${r}`, toX(r), bottom + 13);
+  context.textAlign = "right";
+  context.fillText("km from the centre →", right, top + 8);
+
+  // Emitted wavelength, and where the light leaves the gas.
+  context.setLineDash([3, 3]);
+  context.beginPath(); context.moveTo(left, toY(1)); context.lineTo(right, toY(1)); context.stroke();
+  if (!solution.trapped) {
+    context.strokeStyle = "rgba(224,168,104,0.5)";
+    context.beginPath(); context.moveTo(toX(solution.exit.radius), top); context.lineTo(toX(solution.exit.radius), bottom); context.stroke();
+  }
+  context.setLineDash([]);
+
+  const drawCurve = (points, color, breakAtExit) => {
+    context.strokeStyle = color; context.lineWidth = 2; context.beginPath();
+    points.forEach((point, index) => {
+      const jump = breakAtExit && index > 0 && s.insideGas[index - 1] && !s.insideGas[index];
+      if (index === 0 || jump) context.moveTo(toX(point.r), toY(point.value)); else context.lineTo(toX(point.r), toY(point.value));
+    });
+    context.stroke();
+  };
+  drawCurve(still, "#6fb6ff", false);
+  drawCurve(expanding, "#e0a868", true);
+
+  if (currentState) {
+    context.fillStyle = "#ffffff";
+    context.beginPath();
+    context.arc(toX(currentState.photonRadius), toY(measuredRatio(currentState)), 3.5, 0, 2 * Math.PI);
+    context.fill();
+  }
+}
+
+// ===== Controls =====
+
+const massSlider = document.getElementById("mass-slider");
+const radiusSlider = document.getElementById("radius-slider");
+const speedSlider = document.getElementById("speed-slider");
+const wavelengthSlider = document.getElementById("wavelength-slider");
+const playbackSlider = document.getElementById("playback-slider");
+const MASS_MIN = 0.1, MASS_MAX = 40;
+
+const logSliderValue = (position, minimum, maximum) => minimum * (maximum / minimum) ** (position / 1000);
+const logSliderPosition = (value, minimum, maximum) => 1000 * Math.log(value / minimum) / Math.log(maximum / minimum);
+
+function updateControlLabels() {
+  const rs = schwarzschildRadius();
+  const limited = viewState.massInSolarMasses >= largestMass(viewState.initialRadiusKm) - 1e-9;
+  document.getElementById("mass-value").textContent = `${viewState.massInSolarMasses.toPrecision(3)} M☉ (r_s = ${rs.toFixed(1)} km)`;
+  document.getElementById("radius-value").textContent = `${viewState.initialRadiusKm} km`;
+  const speed = edgeSpeed();
+  const clamped = Math.abs(viewState.escapeFraction * escapeSpeed()) > MAXIMUM_EDGE_SPEED;
+  document.getElementById("speed-value").textContent = `${speed.toFixed(3)} c (${(speed / escapeSpeed()).toFixed(2)} × escape)`;
+  document.getElementById("wavelength-value").textContent = `${viewState.emittedWavelengthNm} nm`;
+  document.getElementById("playback-value").textContent = viewState.playbackMsPerSecond.toPrecision(2);
+  const density = PhysicsCore.densityKgPerM3(viewState.massInSolarMasses, viewState.initialRadiusKm);
+  const notes = [`Escape speed from the edge: ${escapeSpeed().toFixed(3)} c. Starting density ${formatScientific(density)} kg/m³,
+    ${formatScientific(density / PhysicsConstants.waterDensity, 1)} × water.`];
+  if (speed < 0) notes.push("Negative speed: the gas is falling inward.");
+  if (limited) notes.push(`<span class="warning">Mass capped so the ball starts outside its own horizon (R₀ ≥ 1.25 r_s).</span>`);
+  if (clamped) notes.push(`<span class="warning">Edge speed capped at ${MAXIMUM_EDGE_SPEED} c.</span>`);
+  document.getElementById("gas-note").innerHTML = notes.join(" ");
+  document.querySelectorAll("#speed-presets button").forEach((button) =>
+    button.classList.toggle("active", Math.abs(Number(button.dataset.fraction) - viewState.escapeFraction) < 1e-9));
+}
+
+function restartFlash() {
+  viewState.farTime = 0;
+  viewState.holdUntil = 0;
+}
+
+function rebuildEverything() {
+  solveModel();
+  buildStaticScene();
+  buildWave();
+  updateResultReadout();
+  updateControlLabels();
+  restartFlash();
+}
+
+function rebuildAndReframe() { rebuildEverything(); placeCamera(); }
+
+massSlider.addEventListener("input", () => {
+  viewState.massInSolarMasses = logSliderValue(Number(massSlider.value), MASS_MIN, MASS_MAX);
+  rebuildEverything();
+});
+radiusSlider.addEventListener("input", () => {
+  viewState.initialRadiusKm = Number(radiusSlider.value);
+  viewState.massInSolarMasses = Math.max(viewState.massInSolarMasses, MASS_MIN);
+  rebuildAndReframe();
+  massSlider.value = logSliderPosition(viewState.massInSolarMasses, MASS_MIN, MASS_MAX);
+});
+speedSlider.addEventListener("input", () => {
+  viewState.escapeFraction = Number(speedSlider.value) / ESCAPE_FRACTION_SLIDER_SCALE;
+  rebuildEverything();
+});
+document.querySelectorAll("#speed-presets button").forEach((button) => button.addEventListener("click", () => {
+  viewState.escapeFraction = Number(button.dataset.fraction);
+  speedSlider.value = viewState.escapeFraction * ESCAPE_FRACTION_SLIDER_SCALE;
+  rebuildEverything();
+}));
+wavelengthSlider.addEventListener("input", () => {
+  viewState.emittedWavelengthNm = Number(wavelengthSlider.value);
+  buildWave();
+  updateResultReadout();
+  updateControlLabels();
+});
+playbackSlider.addEventListener("input", () => {
+  viewState.playbackMsPerSecond = logSliderValue(Number(playbackSlider.value), 0.02, 4);
+  updateControlLabels();
+});
+document.getElementById("restart-button").addEventListener("click", restartFlash);
+const pauseButton = document.getElementById("pause-button");
+pauseButton.addEventListener("click", () => {
+  viewState.paused = !viewState.paused;
+  pauseButton.textContent = viewState.paused ? "Play" : "Pause";
+});
+document.getElementById("box-checkbox").addEventListener("change", (event) => {
+  viewState.showBox = event.target.checked;
+  const box = staticGroup.getObjectByName("box");
+  if (box) box.visible = viewState.showBox;
+});
+document.getElementById("flash-checkbox").addEventListener("change", (event) => { viewState.showFlash = event.target.checked; });
+document.getElementById("wave-checkbox").addEventListener("change", (event) => { viewState.showWave = event.target.checked; });
+const controlsPanel = document.getElementById("controls");
+document.getElementById("panel-toggle").addEventListener("click", (event) => {
+  controlsPanel.classList.toggle("collapsed");
+  event.target.textContent = controlsPanel.classList.contains("collapsed") ? "Show" : "Hide";
+});
+
+// ===== Equations (KaTeX) =====
+
+function renderEquations() {
+  if (!window.katex) return;
+  document.querySelectorAll("[data-tex]").forEach((element) => {
+    katex.render(element.dataset.tex, element, { throwOnError: false, displayMode: element.tagName === "DIV" });
+  });
+}
+if (window.katex) renderEquations(); else window.addEventListener("load", renderEquations);
+
+// ===== Self-test panel (open the page with ?selftest) =====
+
+function showSelfTestPanel() {
+  const results = PhysicsSelfTests.map((test) => {
+    const actualValue = test.actual();
+    const relativeError = test.expected === 0 ? Math.abs(actualValue) : Math.abs(actualValue - test.expected) / Math.abs(test.expected);
+    return { ...test, actualValue, relativeError, passed: relativeError <= test.relativeTolerance };
+  });
+  const panel = document.createElement("pre");
+  panel.className = "selftest-panel";
+  panel.textContent = `Physics self-tests: ${results.filter((r) => r.passed).length}/${results.length} passed\n\n`
+    + results.map((r) => `${r.passed ? "PASS" : "FAIL"}  ${r.name}: ${r.actualValue.toPrecision(9)} vs ${r.expected} (rel. err ${r.relativeError.toExponential(2)})`).join("\n");
+  document.body.appendChild(panel);
+}
+
+// ===== Resize and animation =====
+
+function resize() {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  renderer.setSize(width, height);
+  labelRenderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  waveMaterial.resolution.set(width, height);
+}
+window.addEventListener("resize", resize);
+
+let previousTime = performance.now();
+let frameCounter = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const elapsed = Math.min((now - previousTime) / 1000, 0.1);
+  previousTime = now;
+  const endTime = animationEndTime();
+  if (!viewState.paused) {
+    if (viewState.farTime < endTime) {
+      viewState.farTime = Math.min(viewState.farTime + elapsed * viewState.playbackMsPerSecond, endTime);
+      if (viewState.farTime >= endTime) viewState.holdUntil = now + HOLD_AT_END_MS_REAL;
+    } else if (now > viewState.holdUntil) {
+      restartFlash();
+    }
+  }
+  const state = stateAt(viewState.farTime);
+  updateGas(state);
+  updateLight(state);
+  if (frameCounter++ % 4 === 0) { updateNowReadout(state); drawPlot(state); }
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+// ===== Start =====
+
+massSlider.value = logSliderPosition(viewState.massInSolarMasses, MASS_MIN, MASS_MAX);
+radiusSlider.value = viewState.initialRadiusKm;
+speedSlider.value = viewState.escapeFraction * ESCAPE_FRACTION_SLIDER_SCALE;
+wavelengthSlider.value = viewState.emittedWavelengthNm;
+playbackSlider.value = logSliderPosition(viewState.playbackMsPerSecond, 0.02, 4);
+rebuildAndReframe();
+resize();
+if (new URLSearchParams(location.search).has("selftest")) showSelfTestPanel();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
