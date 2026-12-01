@@ -21,7 +21,10 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   orientation presets, position/thickness sliders) that clips galaxies, voids and surfaces; on the cut: δ colours,
   linear-theory void-outflow arrows (`data/build_void_physics.py`, optional "relative to the cut's average flow"), and
   bubble walls by three rules (flat Laguerre; soap, p ∝ 1/R; expansion push by outflow; the last two labelled
-  experimental); a foam-test panel (Plateau's laws, Kelvin, Weaire–Phelan). Finding so far: the void network is only
+  experimental), drawn either on the cut or as a 3D foam through the slab (multi-label surface nets on a voxel grid,
+  walls tinted per void pair, gold points at triple junctions; owner's request 2026-11-30). Walls take their voids from
+  their own "from our / published voids" choice, so void spheres can be switched off while walls stay; a foam-test
+  panel (Plateau's laws, Kelvin, Weaire–Phelan). Finding so far: the void network is only
   slightly more foam-like than random points. 21 physics self-tests pass.
   Void finding runs in Python build scripts; the page loads results.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.

@@ -139,7 +139,7 @@
   </div>
   <p class="note" id="void-note">The Boötes Void as published by Kirshner et al. (1987): a sphere of radius 31 h⁻¹ Mpc.
     Focusing shows a slice through its centre, 0.6 radii thick, seen from the side.</p>
-  <h2>Void catalogs (sphere-fitting)</h2>
+  <h2>Void spheres (sphere-fitting)</h2>
   <div class="segmented row" id="void-catalog">
     <button data-catalog="off" class="active">Off</button>
     <button data-catalog="ours">Ours</button>
@@ -166,8 +166,17 @@
   <label><input type="checkbox" id="cut-density" checked> Colour the cut by δ (when a density tier is on)</label>
   <label><input type="checkbox" id="cut-arrows"> Void outflow arrows (linear theory)</label>
   <label><input type="checkbox" id="cut-relative" checked> Arrows relative to the cut's average flow</label>
-  <label><input type="checkbox" id="cut-walls"> Bubble walls between voids</label>
-  <div class="segmented row" id="wall-rule">
+  <p class="note" style="margin-bottom:2px">Bubble walls between voids:</p>
+  <div class="segmented row" id="wall-mode">
+    <button data-mode="off" class="active">Off</button>
+    <button data-mode="plane">On the cut</button>
+    <button data-mode="foam">3D foam in the slab</button>
+  </div>
+  <div class="segmented row" id="wall-catalog" style="margin-top:6px">
+    <button data-wall-catalog="ours" class="active">From our voids</button>
+    <button data-wall-catalog="published">From published voids</button>
+  </div>
+  <div class="segmented row" id="wall-rule" style="margin-top:6px">
     <button data-rule="flat" class="active">Flat (Laguerre)</button>
     <button data-rule="soap">Soap (p ∝ 1/R)</button>
     <button data-rule="expansion">Expansion push</button>
@@ -175,7 +184,8 @@
   <label>Galaxy bias b <span class="value" id="bias-value"></span>
     <input type="range" id="bias-slider" min="1" max="2" step="0.05" value="1.2"></label>
   <p class="note" id="cut-note"></p>
-  <p class="experimental">"Soap" and "Expansion push" walls are experimental drawing methods, not measured walls.</p>
+  <p class="experimental">"Soap" and "Expansion push" walls are experimental drawing methods, not measured walls.
+    Walls are worked out from the voids chosen above even when the void spheres are switched off.</p>
 
   <details id="foam-panel">
     <summary>Foam tests: Plateau's laws and Weaire–Phelan</summary>
@@ -314,7 +324,10 @@
         <i>Soap</i>: smallest |x − c|/R. Walls become spherical caps curving around the smaller void, as soap films bulge into
         larger bubbles because pressure ∝ 1/R (Young–Laplace). <i>Expansion push</i>: smallest |x − c|/v<sub>out</sub>, so a void
         with stronger linear-theory outflow pushes its walls toward weaker neighbours: the owner's "void pressure" idea,
-        as a drawing rule to compare with the real galaxy walls, not a derived law.</p>
+        as a drawing rule to compare with the real galaxy walls, not a derived law.
+        With "3D foam in the slab" the same rule is applied on a 3D grid filling the slab, and smooth walls are built where
+        neighbouring grid points belong to different voids (surface nets with one label per void), so the foam can be seen
+        in depth together with the slab's galaxies. Walls are only drawn inside the SDSS volume the voids were found in.</p>
       <p><b>Foam tests.</b> Plateau's laws describe soap foams: films meet in threes at 120° along edges, and edges meet in
         fours at the tetrahedral angle, arccos(−⅓) ≈ 109.47°. Kelvin's foam (14-faced cells) and the Weaire–Phelan foam
         (two cell types, 13.5 faces on average, the most efficient equal-volume foam known) obey them exactly once their
@@ -1331,6 +1344,7 @@ function buildDensitySlice(field, marker) {
 
 function disposeObject(object) {
   if (!object) return;
+  for (const child of [...object.children]) if (child.geometry) { child.geometry.dispose(); child.material.dispose(); }
   scene.remove(object);
   object.geometry.dispose();
   if (object.material.map) object.material.map.dispose();
@@ -1468,6 +1482,10 @@ function refreshClipping() {
   for (const marker of voidMarkers) setPlanes(marker.sphere.material, cut);
   if (densityState.surface) setPlanes(densityState.surface.material, [...cut, ...focus]);
   for (const mesh of voidCatalogState.meshes) setPlanes(mesh.material, [...cut, ...focus]);
+  if (cutState.foamMesh) {
+    setPlanes(cutState.foamMesh.material, cut);
+    for (const child of cutState.foamMesh.children) setPlanes(child.material, cut);
+  }
 }
 
 // ===== Section cut =====
@@ -1483,7 +1501,8 @@ const cutState = {
   offset: 0,                                 // Mpc along the normal from the Milky Way
   thickness: 30,                             // Mpc
   planes: [new THREE.Plane(), new THREE.Plane()],
-  showDensity: true, showArrows: false, relativeArrows: true, showWalls: false, wallRule: "flat",
+  showDensity: true, showArrows: false, relativeArrows: true, wallMode: "off", wallCatalog: "ours", wallRule: "flat",
+  foamMesh: null,
   bias: 1.2,
   planeMesh: null,
 };
@@ -1599,9 +1618,9 @@ function velocityAtScenePoint(point) {
 
 // ----- Bubble walls -----
 
-/** The void catalog the walls use: the one shown, or ours when none or both are shown. */
+/** The void catalog the walls use, chosen separately from which void spheres are drawn. */
 function wallCatalogKey() {
-  return voidCatalogState.catalog === "published" ? "published" : "ours";
+  return cutState.wallCatalog;
 }
 
 /** Voids of a catalog in scene Mpc, with effective radius and outflow speed, near the cut. */
@@ -1619,7 +1638,7 @@ function voidsNearCut(catalogKey, reach) {
     const radius = catalog.maximal.effectiveRadius[index] * toMpc;
     // Missing or non-positive outflow (void at the survey edge or not expanding): fall back to the typical value.
     const push = outflow[index] !== null && outflow[index] > 0 ? outflow[index] : medianOutflow;
-    voids.push({ centre, radius, push });
+    voids.push({ centre, radius, push, index });
   }
   return voids;
 }
@@ -1646,7 +1665,7 @@ function buildCutTexture(halfSize, axisU, axisV) {
   const densityField = densityActive ? densityTier(densityState.tierKey) : null;
   const maskField = densityTier("detailed");     // walls are drawn only inside the SDSS volume the voids came from
   const labels = new Int32Array(size * size).fill(-1);
-  const walls = cutState.showWalls && viewState.distanceModel === "lcdm";
+  const walls = cutState.wallMode === "plane" && viewState.distanceModel === "lcdm";
   const voids = walls ? voidsNearCut(wallCatalogKey(), 150 * 100 / viewState.hubbleConstant) : [];
 
   for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
@@ -1736,9 +1755,164 @@ function drawCutArrows(context, size, halfSize, axisU, axisV) {
   }
 }
 
+// ----- 3D foam walls in the cut slab -----
+
+const FOAM_MAXIMUM_VOXELS = 450000;     // keeps a rebuild well under a second
+const FOAM_MINIMUM_VOXEL_MPC = 1.5;
+const FOAM_TILE_VOXELS = 16;            // voxels per side of the in-plane tiles used to shortlist voids
+const FOAM_CANDIDATE_REACH_MPC = 110;   // a void farther than this from a tile can't win any of its voxels
+const FOAM_JUNCTION_COLOR = "#ffd27a";   // where three or more voids meet (a foam's "Plateau borders")
+
+/**
+ * Bubble walls in 3D: the slab is filled with voxels, each voxel goes to the void with the lowest wall score
+ * (the same rule as on the cut), and smooth surfaces are built where neighbouring voxels belong to different
+ * voids ("surface nets" with several labels). Along each grid edge between voids a and b, the crossing point is
+ * where score_a = score_b, found by linear interpolation, so the walls sit where the rule puts them.
+ * Voxels outside the SDSS volume the voids came from belong to no void, and no wall is drawn next to them.
+ */
+function buildFoamWalls() {
+  const { axisU, axisV } = cutAxes();
+  const normal = cutState.normal;
+  const halfSize = cutHalfSize();
+  const halfThickness = cutState.thickness / 2;
+  const voxel = Math.max(FOAM_MINIMUM_VOXEL_MPC, Math.cbrt((2 * halfSize) ** 2 * (2 * halfThickness) / FOAM_MAXIMUM_VOXELS));
+  const nu = Math.ceil((2 * halfSize) / voxel) + 1;
+  const nv = nu;
+  const nw = Math.ceil((2 * halfThickness) / voxel) + 3;      // one extra layer each side; the cut planes trim them
+  const origin = cutCentre().addScaledVector(axisU, -halfSize).addScaledVector(axisV, -halfSize)
+    .addScaledVector(normal, -(halfThickness + voxel));
+  const positionOf = (i, j, k, target) => target.copy(origin)
+    .addScaledVector(axisU, i * voxel).addScaledVector(axisV, j * voxel).addScaledVector(normal, k * voxel);
+
+  const voids = voidsNearCut(wallCatalogKey(), halfThickness + FOAM_CANDIDATE_REACH_MPC + 100 * 100 / viewState.hubbleConstant);
+  if (!voids.length) return null;
+  const maskField = densityTier("detailed");
+  const labels = new Int32Array(nu * nv * nw).fill(-1);
+  const indexOf = (i, j, k) => (i * nv + j) * nw + k;
+  const point = new THREE.Vector3();
+
+  // Label voxels, tile by tile, testing only voids near each tile.
+  const tileReach = FOAM_TILE_VOXELS * voxel * Math.SQRT1_2 + halfThickness + FOAM_CANDIDATE_REACH_MPC;
+  for (let tileI = 0; tileI < nu; tileI += FOAM_TILE_VOXELS) for (let tileJ = 0; tileJ < nv; tileJ += FOAM_TILE_VOXELS) {
+    positionOf(tileI + FOAM_TILE_VOXELS / 2, tileJ + FOAM_TILE_VOXELS / 2, nw / 2, point);
+    const candidates = voids.filter((entry) => entry.centre.distanceTo(point) < tileReach + entry.radius);
+    if (!candidates.length) continue;
+    for (let i = tileI; i < Math.min(nu, tileI + FOAM_TILE_VOXELS); i++) for (let j = tileJ; j < Math.min(nv, tileJ + FOAM_TILE_VOXELS); j++) {
+      for (let k = 0; k < nw; k++) {
+        positionOf(i, j, k, point);
+        if (Number.isNaN(densityContrastAtScenePoint(maskField, point))) continue;
+        let best = Infinity, bestIndex = -1;
+        for (const entry of candidates) {
+          const score = wallScore(cutState.wallRule, point.distanceToSquared(entry.centre), entry);
+          if (score < best) { best = score; bestIndex = entry.index; }
+        }
+        labels[indexOf(i, j, k)] = bestIndex;
+      }
+    }
+  }
+
+  // One vertex per cube where two or more voids meet: the average of the crossings on its edges.
+  const voidByIndex = new Map(voids.map((entry) => [entry.index, entry]));
+  const crossing = (i0, j0, k0, i1, j1, k1, labelA, labelB, target) => {
+    const a = voidByIndex.get(labelA), b = voidByIndex.get(labelB);
+    const p = positionOf(i0, j0, k0, new THREE.Vector3());
+    const q = positionOf(i1, j1, k1, new THREE.Vector3());
+    const differenceAtP = wallScore(cutState.wallRule, p.distanceToSquared(a.centre), a) - wallScore(cutState.wallRule, p.distanceToSquared(b.centre), b);
+    const differenceAtQ = wallScore(cutState.wallRule, q.distanceToSquared(a.centre), a) - wallScore(cutState.wallRule, q.distanceToSquared(b.centre), b);
+    const fraction = differenceAtP === differenceAtQ ? 0.5 : Math.min(1, Math.max(0, differenceAtP / (differenceAtP - differenceAtQ)));
+    return target.copy(p).lerp(q, fraction);
+  };
+  const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const cornerOffset = (corner) => [(corner >> 2) & 1, (corner >> 1) & 1, corner & 1];
+  const cubeVertex = new Int32Array((nu - 1) * (nv - 1) * (nw - 1)).fill(-1);
+  const cubeIndex = (i, j, k) => (i * (nv - 1) + j) * (nw - 1) + k;
+  const positions = [];
+  const colors = [];
+  const junctions = [];
+  const sum = new THREE.Vector3();
+  const crossingPoint = new THREE.Vector3();
+  const cornerLabels = new Int32Array(8);
+  const tint = new THREE.Color();
+  for (let i = 0; i < nu - 1; i++) for (let j = 0; j < nv - 1; j++) for (let k = 0; k < nw - 1; k++) {
+    let first = -2, mixed = false;
+    for (let corner = 0; corner < 8; corner++) {
+      const [di, dj, dk] = cornerOffset(corner);
+      const label = labels[indexOf(i + di, j + dj, k + dk)];
+      cornerLabels[corner] = label;
+      if (label < 0) continue;
+      if (first === -2) first = label; else if (label !== first) mixed = true;
+    }
+    if (!mixed) continue;
+    sum.set(0, 0, 0);
+    let count = 0;
+    let wallLabelA = -1, wallLabelB = -1;
+    for (const [a, b] of CUBE_EDGES) {
+      const labelA = cornerLabels[a], labelB = cornerLabels[b];
+      if (labelA < 0 || labelB < 0 || labelA === labelB) continue;
+      const [ai, aj, ak] = cornerOffset(a);
+      const [bi, bj, bk] = cornerOffset(b);
+      sum.add(crossing(i + ai, j + aj, k + ak, i + bi, j + bj, k + bk, labelA, labelB, crossingPoint));
+      count++;
+      if (wallLabelA < 0) { wallLabelA = Math.min(labelA, labelB); wallLabelB = Math.max(labelA, labelB); }
+    }
+    if (!count) continue;
+    sum.divideScalar(count);
+    cubeVertex[cubeIndex(i, j, k)] = positions.length / 3;
+    positions.push(sum.x, sum.y, sum.z);
+    // Soft tint per pair of voids, so neighbouring walls can be told apart.
+    tint.setHSL(((wallLabelA * 0.618034 + wallLabelB * 0.414214) % 1), 0.45, 0.66);
+    colors.push(tint.r, tint.g, tint.b);
+    const distinct = new Set(Array.from(cornerLabels).filter((label) => label >= 0));
+    if (distinct.size >= 3) junctions.push(sum.x, sum.y, sum.z);
+  }
+
+  // One quad for every grid edge whose two ends belong to different voids, joining the four cubes around it.
+  const indices = [];
+  const addQuad = (a, b, c, d) => {
+    if (a < 0 || b < 0 || c < 0 || d < 0) return;
+    indices.push(a, b, c, a, c, d);
+  };
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) for (let k = 0; k < nw; k++) {
+    const here = labels[indexOf(i, j, k)];
+    if (here < 0) continue;
+    if (i < nu - 1 && j > 0 && k > 0) {
+      const there = labels[indexOf(i + 1, j, k)];
+      if (there >= 0 && there !== here) addQuad(cubeVertex[cubeIndex(i, j - 1, k - 1)], cubeVertex[cubeIndex(i, j, k - 1)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j - 1, k)]);
+    }
+    if (j < nv - 1 && i > 0 && k > 0) {
+      const there = labels[indexOf(i, j + 1, k)];
+      if (there >= 0 && there !== here) addQuad(cubeVertex[cubeIndex(i - 1, j, k - 1)], cubeVertex[cubeIndex(i - 1, j, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j, k - 1)]);
+    }
+    if (k < nw - 1 && i > 0 && j > 0) {
+      const there = labels[indexOf(i, j, k + 1)];
+      if (there >= 0 && there !== here) addQuad(cubeVertex[cubeIndex(i - 1, j - 1, k)], cubeVertex[cubeIndex(i, j - 1, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i - 1, j, k)]);
+    }
+  }
+  if (!indices.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.22,
+    side: THREE.DoubleSide, depthWrite: false }));
+  mesh.material.clippingPlanes = cutState.planes;
+  mesh.userData.voxelMpc = voxel;
+
+  // The foam's edges, where three or more voids meet, as points.
+  const junctionGeometry = new THREE.BufferGeometry();
+  junctionGeometry.setAttribute("position", new THREE.Float32BufferAttribute(junctions, 3));
+  const junctionPoints = new THREE.Points(junctionGeometry, new THREE.PointsMaterial({ color: FOAM_JUNCTION_COLOR, size: 2.5,
+    sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false }));
+  junctionPoints.material.clippingPlanes = cutState.planes;
+  mesh.add(junctionPoints);
+  return mesh;
+}
+
 function rebuildCutLayers() {
   disposeObject(cutState.planeMesh);
-  cutState.planeMesh = null;
+  disposeObject(cutState.foamMesh);
+  cutState.planeMesh = cutState.foamMesh = null;
   describeCut();
   if (!cutState.enabled) return;
   const halfSize = cutHalfSize();
@@ -1749,14 +1923,26 @@ function rebuildCutLayers() {
   cutState.planeMesh.position.copy(cutCentre());
   cutState.planeMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(axisU, axisV, cutState.normal));
   scene.add(cutState.planeMesh);
+  if (cutState.wallMode === "foam" && viewState.distanceModel === "lcdm") {
+    const started = performance.now();
+    cutState.foamMesh = buildFoamWalls();
+    cutState.lastFoamMilliseconds = performance.now() - started;
+    if (cutState.foamMesh) scene.add(cutState.foamMesh);
+  }
   describeCut();
 }
 
 function describeCut() {
   const parts = [];
   if (cutState.showArrows) parts.push(`Arrows: outflow from the SDSS density field (β = f/b = ${currentBeta().toFixed(2)}); one arrow spacing = ${ARROW_REFERENCE_SPEED_KM_S} km/s, yellow → red with speed. Arrows show the part of the flow lying in the cut${cutState.relativeArrows && cutState.lastBulkFlow !== undefined ? `, minus the cut's average drift of ${Math.round(cutState.lastBulkFlow)} km/s` : ""}.`);
-  if (cutState.showWalls) parts.push(`Walls: ${ { flat: "flat power-diagram walls", soap: "soap-film rule, walls curve around smaller voids", expansion: "expansion-push rule, stronger outflow pushes walls outward" }[cutState.wallRule]}, using ${wallCatalogKey() === "ours" ? "our" : "the published"} voids, inside the SDSS volume only.`);
-  if (viewState.distanceModel !== "lcdm" && (cutState.showArrows || cutState.showWalls)) parts.push("Arrows and walls need ΛCDM distances.");
+  if (cutState.wallMode !== "off") {
+    const rule = { flat: "flat power-diagram walls", soap: "soap-film rule, walls curve around smaller voids", expansion: "expansion-push rule, stronger outflow pushes walls outward" }[cutState.wallRule];
+    const where = cutState.wallMode === "foam"
+      ? `as 3D walls through the slab, tinted by the pair of voids they separate, with gold points where three or more voids meet${cutState.foamMesh ? ` (worked out on a ${cutState.foamMesh.userData.voxelMpc.toFixed(1)} Mpc grid in ${Math.round(cutState.lastFoamMilliseconds)} ms)` : ""}`
+      : "on the cut";
+    parts.push(`Walls: ${rule}, ${where}, using ${wallCatalogKey() === "ours" ? "our" : "the published"} voids, inside the SDSS volume only.`);
+  }
+  if (viewState.distanceModel !== "lcdm" && (cutState.showArrows || cutState.wallMode !== "off")) parts.push("Arrows and walls need ΛCDM distances.");
   document.getElementById("cut-note").textContent = parts.join(" ");
 }
 
@@ -1971,7 +2157,6 @@ document.getElementById("focus-bootes").addEventListener("click", () => toggleVo
 connectSegmented("void-catalog", "catalog", (catalog) => {
   voidCatalogState.catalog = catalog;
   updateVoidCatalogView();
-  if (cutState.enabled && cutState.showWalls) rebuildCutLayers();
 });
 document.getElementById("cut-enabled").addEventListener("change", (event) => {
   cutState.enabled = event.target.checked;
@@ -1991,10 +2176,23 @@ document.getElementById("cut-thickness").addEventListener("input", (event) => {
   cutState.thickness = Number(event.target.value);
   updateCut({ rebuildLayers: false });
 });
-for (const [id, key] of [["cut-density", "showDensity"], ["cut-arrows", "showArrows"], ["cut-relative", "relativeArrows"], ["cut-walls", "showWalls"]]) {
+for (const [id, key] of [["cut-density", "showDensity"], ["cut-arrows", "showArrows"], ["cut-relative", "relativeArrows"]]) {
   document.getElementById(id).addEventListener("change", (event) => { cutState[key] = event.target.checked; rebuildCutLayers(); });
 }
-connectSegmented("wall-rule", "rule", (rule) => { cutState.wallRule = rule; if (cutState.showWalls) rebuildCutLayers(); });
+connectSegmented("wall-rule", "rule", (rule) => { cutState.wallRule = rule; if (cutState.wallMode !== "off") rebuildCutLayers(); });
+connectSegmented("wall-catalog", "wallCatalog", (catalog) => { cutState.wallCatalog = catalog; if (cutState.wallMode !== "off") rebuildCutLayers(); });
+connectSegmented("wall-mode", "mode", (mode) => {
+  cutState.wallMode = mode;
+  // Walls live in the cut, so choosing them switches the cut on.
+  if (mode !== "off" && !cutState.enabled) {
+    cutState.enabled = true;
+    document.getElementById("cut-enabled").checked = true;
+    if (cutState.offset === 0) cutState.offset = controls.target.dot(cutState.normal);
+    updateCut();
+  } else {
+    rebuildCutLayers();
+  }
+});
 document.getElementById("bias-slider").addEventListener("input", (event) => { cutState.bias = Number(event.target.value); showCutValues(); });
 document.getElementById("bias-slider").addEventListener("change", () => rebuildCutLayers());
 document.getElementById("foam-panel").addEventListener("toggle", (event) => { if (event.target.open) showFoamPanel(); });
