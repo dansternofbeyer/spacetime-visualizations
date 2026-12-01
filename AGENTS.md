@@ -11,12 +11,15 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 ## Current state (2026-11-15)
 
 - `galaxy-map.html`: working prototype, a 3D map of ~823,800 galaxies (CfA2 north + 6dFGS south + 2MRS whole sky + SDSS
-  northern cap to z = 0.25), with the published Boötes Void drawn and a "focus" slice through it. All 16 physics self-tests pass.
+  northern cap to z = 0.25), with the published Boötes Void drawn and a "focus" slice through it.
   **Void work (owner's plan, 2026-11-30):** phase 1 done (SDSS + Boötes Void). Phase 2 done: SDSS density contrast δ in two
   tiers (`data/build_density_field.py`), drawn as void surfaces (naive surface nets, threshold slider) and, in Boötes focus,
-  a δ-coloured slice with the surfaces clipped to the slab. 18 physics self-tests pass. Next: 3) sphere-fitting void finder (VoidFinder-style) plus the published Douglass et al. 2023
-  catalog for comparison, 4) the owner's experimental "bubble physics" methods (void outflow / effective pressure on walls,
-  foam-like fitting), clearly labelled as experimental. Void finding runs in Python build scripts; the page loads results.
+  a δ-coloured slice with the surfaces clipped to the slab. Phase 3 done: our VoidFinder run (`data/build_voidfinder.py`)
+  and the published Douglass et al. 2023 catalog in `data/voids.js`, drawn as instanced spheres (maximal spheres or all
+  holes), clipped to the focus slab in Boötes focus; ours reproduces the published statistics closely (see
+  `data/README.md`). 19 physics self-tests pass. Next: 4) the owner's experimental "bubble physics" methods.
+  Phase 4 ideas: void outflow / effective pressure on walls, foam-like fitting, clearly labelled as experimental.
+  Void finding runs in Python build scripts; the page loads results.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
 - `gravitational-redshift.html` (added 2026-11-16): working prototype. Radial light from A to B around a 12 km
   star or, above Buchdahl's limit (~3.6 M☉), a black hole. Views: warped cube grid and Flamm's paraboloid. All 16 physics self-tests pass.
@@ -45,6 +48,7 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 | `data/sdss-galaxies.js` | SDSS galaxies as packed base64 binary columns; built by `data/fetch_sdss.py` then `data/build_sdss.py` (run after the other surveys) |
 | `data/published-voids.js` | Voids from the literature (Boötes so far); built by `data/build_published_voids.py` |
 | `data/check_bootes_void.py` | Checks the Boötes Void's underdensity in SDSS |
+| `data/voids.js` | Sphere-fitting void catalogs: ours and Douglass et al. 2023 (CC BY 4.0); built by `data/build_voidfinder.py` |
 | `data/density-field.js` | SDSS density-contrast grids (two tiers), one byte per cell; built by `data/build_density_field.py` |
 | `milky-way-andromeda.html` | Milky Way and Andromeda in weak-field gravity: light, clocks, observers, warped grid |
 | `expanding-gas.html` | Expanding dust ball (Oppenheimer–Snyder): light from the centre, redshift in three steps |

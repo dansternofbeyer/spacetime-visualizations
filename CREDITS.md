@@ -56,6 +56,11 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
 - **D. Thompson & S. A. Gregory** (2011), "An Historical View: The Discovery of Voids in the Galaxy Distribution",
   arXiv:1109.1268. The ~34 h⁻¹ Mpc radius used to judge the uncertainty of the Boötes Void's size.
 
+- **K. A. Douglass, D. Veyrat & S. BenZvi** (2023), "Updated Void Catalogs of the SDSS DR7 Main Sample", ApJS 265, 7,
+  doi:10.3847/1538-4365/acabcf. Their VoidFinder catalog (Planck 2018), "VAST void catalogs for SDSS DR7", v1.3.1,
+  Zenodo doi:10.5281/zenodo.11043278, **CC BY 4.0**, is shown in `galaxy-map.html` as the "Published (2023)" catalog and
+  is the benchmark for our own run. The algorithm itself: F. Hoyle & M. S. Vogeley (2002), ApJ 566, 641, building on
+  H. El-Ad & T. Piran (1997), ApJ 491, 421. Software: VAST, the Void Analysis Software Toolkit (Douglass et al.).
 - **Methods behind the density-contrast view:** volume-limited samples and smoothed density fields as used throughout
   void studies (e.g. Hoyle & Vogeley 2002, ApJ 566, 641; Douglass, Veyrat & BenZvi 2023, ApJS 265, 7, whose SDSS DR7
   volume limit, z < 0.114 and M_r − 5 log h < −20.09, our detailed tier follows closely). Void surfaces use the

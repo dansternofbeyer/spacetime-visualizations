@@ -7,6 +7,8 @@
   ΛCDM comoving distance or from the simple Hubble law, and H₀ can be changed.
   Published voids (so far the Boötes Void) can be drawn on top, and void regions found from the SDSS
   density contrast δ = n/n̄ − 1 (precomputed by data/build_density_field.py) can be shown as surfaces.
+  Voids found by sphere-fitting (our VoidFinder run, data/build_voidfinder.py, and the published
+  Douglass et al. 2023 catalog) can be drawn as spheres.
   All physics lives in the PHYSICS CORE block and is checked by self-tests
   (open with ?selftest, or run .claude/skills/spacetime-physics/scripts/check_physics.mjs).
 
@@ -25,6 +27,7 @@
 <script src="data/sdss-galaxies.js"></script>
 <script src="data/published-voids.js"></script>
 <script src="data/density-field.js"></script>
+<script src="data/voids.js"></script>
 <style>
   :root {
     --background: #05070d;
@@ -128,6 +131,19 @@
   </div>
   <p class="note" id="void-note">The Boötes Void as published by Kirshner et al. (1987): a sphere of radius 31 h⁻¹ Mpc.
     Focusing shows a slice through its centre, 0.6 radii thick, seen from the side.</p>
+  <h2>Void catalogs (sphere-fitting)</h2>
+  <div class="segmented row" id="void-catalog">
+    <button data-catalog="off" class="active">Off</button>
+    <button data-catalog="ours">Ours</button>
+    <button data-catalog="published">Published (2023)</button>
+    <button data-catalog="both">Both</button>
+  </div>
+  <div class="segmented row" id="void-shape" style="margin-top:6px">
+    <button data-shape="maximal" class="active">Maximal spheres</button>
+    <button data-shape="holes">Whole voids</button>
+  </div>
+  <p class="note" id="void-catalog-note"></p>
+
   <h2>Density contrast (SDSS)</h2>
   <div class="segmented row" id="density-tier">
     <button data-tier="off" class="active">Off</button>
@@ -225,6 +241,20 @@
         δ at the Boötes Void's published centre = −0.76 (detailed) and −0.47 (large-scale, where the wider smoothing
         blurs the void with its walls). The threshold is a choice, not physics: smoothed fields from different surveys and
         kernels give different volume fractions, which is why phase 3 adds void finders that don't depend on one.</p>
+      <p><b>Sphere-fitting voids</b> follow VoidFinder (Hoyle &amp; Vogeley 2002), run by <code>data/build_voidfinder.py</code>
+        on the same volume-limited SDSS sample as the detailed density tier:</p>
+      <p>1. Galaxies whose third-nearest neighbour is unusually far (more than the mean + 1.5σ) are "field" galaxies and may
+        sit inside voids; the rest are "wall" galaxies, which bound them.
+        2. From every 5 h⁻¹ Mpc grid cell empty of wall galaxies, a sphere grows until four wall galaxies touch it (a "hole"),
+        moving its centre away from each galaxy it meets.
+        3. Holes must lie wholly inside the survey.
+        4. Going from the largest hole down, a hole of radius ≥ 10 h⁻¹ Mpc starts a new void (its "maximal sphere") unless it
+        overlaps an existing maximal sphere by more than 10% of its volume; any other hole joins the void whose maximal sphere
+        covers at least half of it, if there is exactly one. A void's shape is the union of its holes.</p>
+      <p>The published catalog (Douglass, Veyrat &amp; BenZvi 2023) ran the same algorithm (VAST VoidFinder) on SDSS DR7 with
+        K-corrected magnitudes, so the two are an independent check on each other. Both are drawn with ΛCDM distances in
+        h⁻¹ Mpc, so they rescale with H₀ and are hidden in Hubble-law mode.</p>
+      <p id="void-comparison-note"></p>
       <p><b>The Boötes Void</b> is drawn as published by Kirshner, Oemler, Schechter &amp; Shectman (1987):
         "a large, roughly spherical void of radius 62 Mpc" centred at 14h50m, +46°, v = 15,500 km/s.
         The abstract states neither the epoch nor H₀. The map assumes B1950 (converted to J2000: 222.95°, +45.80°) and
@@ -413,6 +443,10 @@ const PhysicsCore = {
    * Scene y points to the north celestial pole, x toward RA = 0h, and −z toward RA = 6h.
    * This is a rotation of the usual right-handed equatorial frame, so the sky is not mirrored.
    */
+  equatorialCartesianToScene(equatorialX, equatorialY, equatorialZ) {
+    return [equatorialX, equatorialZ, -equatorialY];   // the same rotation as equatorialToScene below
+  },
+
   equatorialToScene(rightAscensionDegrees, declinationDegrees, distance) {
     const ra = (rightAscensionDegrees * Math.PI) / 180;
     const dec = (declinationDegrees * Math.PI) / 180;
@@ -458,6 +492,9 @@ const PhysicsSelfTests = [
     expected: -0.6, relativeTolerance: 1e-9, source: "data/build_density_field.py encoding check values" },
   { name: "Density byte 200 decodes to δ = 1.186008 (as in the build script)", actual: () => PhysicsCore.densityContrastFromByte(200, 0.02, 8),
     expected: 1.186008, relativeTolerance: 1e-6, source: "data/build_density_field.py encoding check values" },
+  { name: "Equatorial Cartesian (0, 1, 0) = RA 6h on the equator maps to −z",
+    actual: () => PhysicsCore.equatorialCartesianToScene(0, 1, 0)[2],
+    expected: -1, relativeTolerance: 1e-12, source: "Same frame as equatorialToScene (VAST catalogs use x = r cos δ cos α, …)" },
   { name: "North celestial pole maps to +y", actual: () => PhysicsCore.equatorialToScene(123, 90, 1)[1],
     expected: 1, relativeTolerance: 1e-12, source: "Definition of the scene frame" },
   { name: "RA 6h on the equator maps to −z", actual: () => PhysicsCore.equatorialToScene(90, 0, 1)[2],
@@ -880,6 +917,7 @@ function refreshEverything() {
   computeAllScenePositions();
   updateVoidMarkers();     // before rebuildGeometry, which uses the void positions when focused
   if (typeof updateDensityView === "function" && densityState.tierKey !== "off") updateDensityView();
+  if (typeof updateVoidCatalogView === "function") updateVoidCatalogView();
   rebuildGeometry();
   updateLabelsAndRings();
   updateLegend();
@@ -1018,6 +1056,7 @@ function toggleVoidFocus(voidIndex) {
     rebuildGeometry();
     updateLabelsAndRings();
     updateDensityView();
+    updateVoidCatalogView();
     viewFromSide();
     return;
   }
@@ -1039,6 +1078,7 @@ function toggleVoidFocus(voidIndex) {
   rebuildGeometry();
   updateLabelsAndRings();
   updateDensityView();
+  updateVoidCatalogView();
 }
 
 // ===== Density field: void surfaces (surface nets) and a δ slice =====
@@ -1259,6 +1299,73 @@ function focusSlabClippingPlanes(marker) {
   return planes;
 }
 
+// ===== Void catalogs (sphere-fitting) =====
+
+const VOID_CATALOG_COLORS = { ours: "#ffb347", published: "#6fd3ff" };
+const voidCatalogState = { catalog: "off", shape: "maximal", meshes: [] };
+
+/** Spheres for one catalog as one instanced mesh: maximal spheres, or every hole (the void's full shape). */
+function buildVoidCatalogMesh(catalogKey) {
+  const catalog = VOID_CATALOGS[catalogKey];
+  const spheres = voidCatalogState.shape === "maximal" ? catalog.maximal : catalog.holes;
+  const count = spheres.radius.length;
+  // Fewer triangles per sphere when there are tens of thousands of holes.
+  const geometry = new THREE.IcosahedronGeometry(1, voidCatalogState.shape === "maximal" ? 2 : 1);
+  const material = new THREE.MeshLambertMaterial({ transparent: true, opacity: voidCatalogState.shape === "maximal" ? 0.22 : 0.12,
+    depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  const baseColor = new THREE.Color(VOID_CATALOG_COLORS[catalogKey]);
+  const hsl = {};
+  baseColor.getHSL(hsl);
+  for (let index = 0; index < count; index++) {
+    const [x, y, z] = PhysicsCore.equatorialCartesianToScene(spheres.x[index], spheres.y[index], spheres.z[index]);
+    const radius = spheres.radius[index];
+    matrix.makeScale(radius, radius, radius).setPosition(x, y, z);
+    mesh.setMatrixAt(index, matrix);
+    // Neighbouring voids get slightly different lightness so their boundaries show; the hue marks the catalog.
+    const voidIndex = voidCatalogState.shape === "maximal" ? index : spheres.void[index];
+    color.setHSL(hsl.h, hsl.s, 0.45 + 0.25 * ((voidIndex * 0.618034) % 1));
+    mesh.setColorAt(index, color);
+  }
+  mesh.scale.setScalar(100 / viewState.hubbleConstant);   // h⁻¹ Mpc → Mpc
+  return mesh;
+}
+
+function describeVoidCatalogs() {
+  const checks = VOID_CATALOGS.checks;
+  const percent = (fraction) => `${Math.round(fraction * 100)}%`;
+  document.getElementById("void-catalog-note").textContent =
+    `Ours: ${checks.ourVoids.toLocaleString()} voids (median effective radius ${checks.ourMedianEffectiveRadius.toFixed(1)} h⁻¹ Mpc). `
+    + `Published: ${checks.publishedVoids.toLocaleString()} voids (${checks.publishedMedianEffectiveRadius.toFixed(1)} h⁻¹ Mpc). `
+    + (viewState.distanceModel === "lcdm" ? "" : "Hidden in Hubble-law mode (the catalogs use ΛCDM distances).");
+  document.getElementById("void-comparison-note").textContent =
+    `Comparison: ${percent(checks.ourMaximalCentresInsidePublishedHoles)} of our maximal-sphere centres lie inside a published void, `
+    + `and ${percent(checks.publishedMaximalCentresInsideOurHoles)} of the published ones inside ours. `
+    + `The Boötes Void's published centre lies in ${checks.bootesCentreInOurVoids.length} of our voids `
+    + `(effective radius ${checks.bootesOurEffectiveRadii.map((radius) => radius.toFixed(1)).join(", ") || "—"} h⁻¹ Mpc) and `
+    + `${checks.bootesCentreInPublishedVoids.length} published one(s) (${checks.bootesPublishedEffectiveRadii.map((radius) => radius.toFixed(1)).join(", ") || "—"} h⁻¹ Mpc).`;
+}
+
+function updateVoidCatalogView() {
+  for (const mesh of voidCatalogState.meshes) {
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  voidCatalogState.meshes = [];
+  describeVoidCatalogs();
+  if (voidCatalogState.catalog === "off" || viewState.distanceModel !== "lcdm") return;
+  const keys = voidCatalogState.catalog === "both" ? ["ours", "published"] : [voidCatalogState.catalog];
+  for (const key of keys) {
+    const mesh = buildVoidCatalogMesh(key);
+    if (viewState.focusVoidIndex >= 0) mesh.material.clippingPlanes = focusSlabClippingPlanes(voidMarkers[viewState.focusVoidIndex]);
+    scene.add(mesh);
+    voidCatalogState.meshes.push(mesh);
+  }
+}
+
 // ===== Camera views =====
 
 // Centre of the 1986 slice on the sky (RA 8h–17h → 12.5h), used to aim the top view.
@@ -1359,6 +1466,8 @@ document.getElementById("show-published-voids").addEventListener("change", (even
   updateVoidMarkers();
 });
 document.getElementById("focus-bootes").addEventListener("click", () => toggleVoidFocus(0));
+connectSegmented("void-catalog", "catalog", (catalog) => { voidCatalogState.catalog = catalog; updateVoidCatalogView(); });
+connectSegmented("void-shape", "shape", (shape) => { voidCatalogState.shape = shape; updateVoidCatalogView(); });
 connectSegmented("density-tier", "tier", (tierKey) => { densityState.tierKey = tierKey; updateDensityView(); });
 function showThreshold() {
   document.getElementById("threshold-value").textContent = densityState.threshold.toFixed(2);

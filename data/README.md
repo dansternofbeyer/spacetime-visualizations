@@ -30,6 +30,21 @@
 - **Encoding:** one byte per cell; 0 = outside the survey, 1–255 = ln(1+δ) spread evenly over [ln 0.02, ln 8]. The page's
   decoder is self-tested against values printed by the script. 5.4 MB, ~0.6 MB compressed.
 
+## Sphere-fitting void catalogs (`voids.js`)
+
+- **Ours:** `uv run data/build_voidfinder.py` (about 1–2 minutes) runs a VoidFinder-style search (Hoyle & Vogeley 2002) on
+  the detailed-tier volume-limited SDSS sample: 169,205 galaxies, 155,111 wall and 14,094 field (third-neighbour distance
+  > 5.96 h⁻¹ Mpc); 187,933 empty 5 h⁻¹ Mpc start cells; 91,710 distinct holes inside the survey; 1,109 voids (35,327
+  member holes). Coordinates and radii in h⁻¹ Mpc, equatorial Cartesian.
+- **Published:** Douglass, Veyrat & BenZvi (2023) VoidFinder, Planck 2018, from Zenodo record 11043278 (v1.3.1, CC BY 4.0):
+  `VoidFinder-nsa_v1_0_1_Planck2018_comoving_maximal.txt` and `…_holes.txt` in `raw/douglass2023/` (not in git; download
+  from https://zenodo.org/records/11043278). Same frame and units as ours (checked against their RA/Dec columns). The
+  record's `NSA_main_mask.pickle` was not downloaded: Python pickles can run code when loaded.
+- **Comparison** (stored in the file): 1,109 vs 1,163 voids; median effective radius 15.43 vs 15.47 h⁻¹ Mpc; median
+  maximal sphere 11.85 vs 11.92 h⁻¹ Mpc; 95% of our maximal-sphere centres lie inside a published void and 90% of theirs
+  inside ours. The Boötes Void's published centre is inside one void in each: effective radius 25.5 (ours) and
+  25.9 h⁻¹ Mpc (published), against the 31–34 h⁻¹ Mpc radius of Kirshner et al. (1987).
+
 ## Published voids (`published-voids.js`)
 
 - Built by `uv run data/build_published_voids.py`, which documents each void's source and assumptions.
