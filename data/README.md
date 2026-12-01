@@ -1,5 +1,31 @@
 # Data
 
+## SDSS main galaxy sample (`sdss-galaxies.js`)
+
+- **Source:** Sloan Digital Sky Survey Legacy main galaxy sample (Strauss et al. 2002), from the DR17 SkyServer SQL service
+  (https://skyserver.sdss.org/dr17/). Downloaded 2026-11-30 with `uv run data/fetch_sdss.py`.
+- **Selection:** `SpecObj` (science-primary spectra), `class = 'GALAXY'`, `zWarning = 0`, any main-sample target bit
+  (GALAXY, GALAXY_BIG, GALAXY_BRIGHT_CORE), 0 < z ≤ 0.25: 681,347 galaxies. Magnitude: Petrosian r corrected for Galactic
+  extinction (missing for 4,544 whose photometric object isn't in `PhotoObj`; 3,975 of those remain after duplicates).
+- **Raw files** (in `raw/sdss/`, not in git, ~34 MB): one CSV per right-ascension strip.
+- **Built by:** `uv run data/build_sdss.py` (after the CfA2, 6dFGS and 2MRS builds). Drops 16,116 galaxies already in those
+  surveys (within 20″ and 300 km/s), leaving 665,231, and stores them as packed binary columns in base64 (12.4 MB, about
+  7.5 MB compressed), because plain-text arrays would be several times larger. The layout is described in the script.
+- **Terms:** SDSS considers data in its public releases to be in the public domain, and asks for the SDSS-I/II
+  acknowledgement and the data-release paper (see `CREDITS.md`). Older DR7 pages also restrict commercial use without
+  ARC approval; this project is non-commercial.
+- **Known limits:** about 8,000 deg², mostly the northern Galactic cap; r ≤ 17.77, so beyond z ≈ 0.11 only luminous galaxies
+  remain; ~6% of targets missed where two galaxies are closer than 55″ (fibre collisions).
+
+## Published voids (`published-voids.js`)
+
+- Built by `uv run data/build_published_voids.py`, which documents each void's source and assumptions.
+- **Boötes Void:** Kirshner et al. (1987), ApJ 314, 493 abstract: radius 62 Mpc, centre 14h50m +46°, v = 15,500 km/s.
+  Assumed B1950 (converted to ICRS 222.946°, +45.796°) and H₀ = 50 (radius 31 h⁻¹ Mpc); Thompson & Gregory (2011) give
+  ~34 h⁻¹ Mpc. Check against the full paper when possible.
+- **Check:** `uv run data/check_bootes_void.py` measures SDSS galaxy density in the published sphere (volume-limited sample,
+  M_r < −20.1, z < 0.08): δ ≈ −0.71 against the surrounding shell, −0.80 in the inner half.
+
 ## 2MASS Redshift Survey (`2mrs-galaxies.js`)
 
 - **Source:** the journal-published 2MRS catalog, Huchra et al. 2012, ApJS 199, 26, as distributed by CDS VizieR

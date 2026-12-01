@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <!--
-  galaxy-map.html — 3D map of the nearby universe from the CfA2, 6dFGS and 2MRS redshift surveys.
+  galaxy-map.html — 3D map of the nearby universe from the CfA2, 6dFGS, 2MRS and SDSS redshift surveys.
 
-  Each point is a real galaxy (about 158,000 of them) placed at its sky position and at a
+  Each point is a real galaxy (about 820,000 of them) placed at its sky position and at a
   distance computed from its measured redshift. Distances come either from the Planck 2018
   ΛCDM comoving distance or from the simple Hubble law, and H₀ can be changed.
+  Published voids (so far the Boötes Void) can be drawn on top.
   All physics lives in the PHYSICS CORE block and is checked by self-tests
   (open with ?selftest, or run .claude/skills/spacetime-physics/scripts/check_physics.mjs).
 
@@ -20,6 +21,8 @@
 <script src="data/cfa2-galaxies.js"></script>
 <script src="data/6dfgs-galaxies.js"></script>
 <script src="data/2mrs-galaxies.js"></script>
+<script src="data/sdss-galaxies.js"></script>
+<script src="data/published-voids.js"></script>
 <style>
   :root {
     --background: #05070d;
@@ -72,7 +75,7 @@
     overflow: auto; margin: 0; font-size: 11.5px; background: #0d1220; border: 1px solid var(--panel-border);
     border-radius: 8px; padding: 10px; z-index: 5; }
   @media (max-width: 760px) {
-    #controls { top: auto; bottom: 82px; left: 8px; right: 8px; width: auto; max-height: 45%; }
+    #controls { top: auto; bottom: 98px; left: 8px; right: 8px; width: auto; max-height: 45%; }
     footer { bottom: 0; padding: 4px 8px 6px; background: rgba(5, 7, 13, 0.85); }
     .footer-extra { display: none; }
     #controls.collapsed > :not(#panel-toggle):not(h1) { display: none; }
@@ -87,8 +90,9 @@
 <section id="controls" class="panel">
   <button id="panel-toggle" class="small">Hide</button>
   <h1>Galaxy Redshift Map</h1>
-  <p class="subtitle">About 158,000 real galaxies around the Milky Way from three surveys: CfA2 (mostly the
-    northern sky), 6dFGS (the southern sky) and 2MRS (the whole sky), placed by their measured redshift.</p>
+  <p class="subtitle">About 820,000 real galaxies around the Milky Way from four surveys: CfA2 (mostly the
+    northern sky), 6dFGS (the southern sky), 2MRS (the whole sky) and SDSS (a deep northern cap),
+    placed by their measured redshift.</p>
 
   <h2>Distance from redshift</h2>
   <div class="segmented row" id="distance-model">
@@ -108,11 +112,20 @@
     <button data-sample="cfa2">CfA2</button>
     <button data-sample="6dfgs">6dFGS</button>
     <button data-sample="2mrs">2MRS</button>
+    <button data-sample="sdss">SDSS</button>
     <button data-sample="slice">1986 slice</button>
   </div>
   <label>Maximum velocity cz <span class="value" id="velocity-value"></span>
     <input type="range" id="velocity-slider" min="0" max="1000" step="1"></label>
   <p class="note">Log scale: all the way right shows every object with a redshift, out to the farthest quasar.</p>
+
+  <h2>Voids</h2>
+  <label><input type="checkbox" id="show-published-voids" checked> Show published voids</label>
+  <div class="row">
+    <button class="small" id="focus-bootes">Focus on the Boötes Void</button>
+  </div>
+  <p class="note" id="void-note">The Boötes Void as published by Kirshner et al. (1987): a sphere of radius 31 h⁻¹ Mpc.
+    Focusing shows a slice through its centre, 0.6 radii thick, seen from the side.</p>
 
   <h2>Display</h2>
   <div class="segmented row" id="color-mode">
@@ -137,8 +150,9 @@
   <details>
     <summary>Physics notes</summary>
     <div id="physics-notes">
-      <p><b>Redshift.</b> All three catalogs list cz, the measured redshift z times the speed of light. CfA2 used
-        c = 299 792.5 km/s; 6dFGS and 2MRS are taken to use the SI value 299 792.458 km/s (the difference is 1 part in 10⁷):</p>
+      <p><b>Redshift.</b> CfA2, 6dFGS and 2MRS list cz, the measured redshift z times the speed of light; SDSS lists z,
+        stored here as cz with the SI value 299 792.458 km/s. CfA2 used c = 299 792.5 km/s; the other surveys are taken to
+        use the SI value (the difference is 1 part in 10⁷):</p>
       <div class="tex" data-tex="z = \frac{cz}{c}"></div>
       <p><b>ΛCDM comoving distance</b> (flat universe, Planck 2018: H₀ = 67.66, Ω<sub>m</sub> = 0.30966 + Ω<sub>ν</sub>,
         Ω<sub>Λ</sub> = 0.68885, Ω<sub>γ</sub> = 5.4×10⁻⁵):</p>
@@ -150,7 +164,7 @@
       <p><b>Lookback time</b> (how long ago the light left):</p>
       <div class="tex" data-tex="t_L = \frac{1}{H_0}\int_0^{z}\frac{dz'}{(1+z')\,E(z')}"></div>
       <p><b>Coordinates.</b> CfA2 positions are B1950; they were converted to ICRS (J2000) with Astropy.
-        6dFGS and 2MRS positions are J2000 already.
+        6dFGS, 2MRS and SDSS positions are J2000 already.
         Up in the picture is the north celestial pole. The Milky Way is at the centre.</p>
       <p class="warning"><b>What this map is not.</b></p>
       <p>• <b>Redshift space, not true space.</b> A galaxy's own motion (hundreds of km/s, up to
@@ -161,13 +175,20 @@
         denser and extends farther. Far-away regions in both look emptier than they are.
         2MRS includes every galaxy brighter than K<sub>s</sub> = 11.75 across the whole sky, so it is the most
         uniform of the three but shallower.
-        The "brightness" colours use each survey's own band (CfA2: B(0)-Zwicky; 6dFGS: b<sub>J</sub>; 2MRS: K<sub>s</sub>).</p>
+        SDSS is the deepest: every galaxy brighter than Petrosian r = 17.77 in its footprint (about 8,000 square degrees,
+        mostly a large northern cap plus three thin southern stripes), out to z = 0.25 here. Beyond z ≈ 0.11 only
+        luminous galaxies remain bright enough to be included, so the map thins out with distance.
+        SDSS also misses some galaxies closer than 55″ to a neighbour on the sky (two optical fibres can't be placed that
+        close), about 6% of targets.
+        The "brightness" colours use each survey's own band (CfA2: B(0)-Zwicky; 6dFGS: b<sub>J</sub>; 2MRS: K<sub>s</sub>;
+        SDSS: r).</p>
       <p>• <b>Empty wedges</b> are areas neither survey covered, or that dust in the Milky Way hides
         (the "Zone of Avoidance"). 6dFGS avoids |b| &lt; 10°; 2MRS, observing in the infrared, reaches |b| = 5°
         (8° toward the Galactic centre), so it fills part of that band.</p>
       <p>• <b>Combining the surveys.</b> 6dFGS redshifts of quality 3–4 (reliable) and 9 (taken from other catalogs) are used.
         A galaxy found in more than one survey (within 20″ and 300 km/s) is shown once, from the first survey listing it
-        (CfA2, then 6dFGS, then 2MRS): 217 6dFGS and 27,623 2MRS entries were duplicates. The 15,910 galaxies
+        (CfA2, then 6dFGS, then 2MRS, then SDSS): 217 6dFGS, 27,623 2MRS and 16,116 SDSS entries were duplicates.
+        SDSS uses its main galaxy sample with no redshift warnings (681,347 galaxies, 665,231 after duplicates). The 15,910 galaxies
         shown as 2MRS are mostly 2MRS's own observations, plus redshifts it compiled from NED, SDSS and ZCAT.
         6dFGS also lists about 2,300 objects beyond 60,000 km/s that it took from other catalogs, including
         ~400 quasars past z = 1 (the farthest at z ≈ 3.8). Move the velocity slider all the way right to see them.
@@ -176,11 +197,25 @@
         readout beyond z = 0.1. ΛCDM distances stay accurate to about 3×10⁻⁵ at z = 2 (checked against Astropy in the
         self-tests). The small error comes from treating neutrinos as matter.</p>
       <p>• Velocities are heliocentric. Correcting to the CMB rest frame would shift them by up to ~370 km/s.</p>
+      <p><b>The Boötes Void</b> is drawn as published by Kirshner, Oemler, Schechter &amp; Shectman (1987):
+        "a large, roughly spherical void of radius 62 Mpc" centred at 14h50m, +46°, v = 15,500 km/s.
+        The abstract states neither the epoch nor H₀. The map assumes B1950 (converted to J2000: 222.95°, +45.80°) and
+        H₀ = 50, the usual values then, so the radius is 31 h⁻¹ Mpc (45.8 Mpc for H₀ = 67.66). Thompson &amp; Gregory (2011)
+        quote ~34 h⁻¹ Mpc, so treat the size as uncertain at the 10% level. The sphere rescales with H₀ like the galaxies.</p>
+      <p>A check with the SDSS data (galaxies brighter than M<sub>r</sub> ≈ −20.1 to z = 0.08, the same everywhere in that
+        volume; <code>data/check_bootes_void.py</code>): the published sphere holds about 71% fewer galaxies per volume than
+        the shell from 1.5 to 2.5 radii around it (density contrast δ ≈ −0.7), and its inner half about 80% fewer.
+        It really is a void, close to where Kirshner et al. put it.</p>
       <p>• Galaxies with negative cz (blueshifted, in the Local Group) can't be placed this way and are left out.</p>
       <p><b>Sources.</b> Data: CfA Redshift Catalog (ZCAT), J. Huchra et al., Smithsonian Astrophysical Observatory;
         Final Release of 6dFGS, Jones et al. (2004), MNRAS 355, 747 and Jones et al. (2009), MNRAS 399, 683, via NASA HEASARC;
         2MASS Redshift Survey, Huchra et al. (2012), ApJS 199, 26, via CDS VizieR, with each compiled redshift's own source
-        listed in <a href="https://github.com/dansternofbeyer/spacetime-visualizations/blob/main/data/2mrs-redshift-sources.md">data/2mrs-redshift-sources.md</a>.
+        listed in <a href="https://github.com/dansternofbeyer/spacetime-visualizations/blob/main/data/2mrs-redshift-sources.md">data/2mrs-redshift-sources.md</a>;
+        Sloan Digital Sky Survey, main galaxy sample (Strauss et al. 2002, AJ 124, 1810) from Data Release 17
+        (Abdurro'uf et al. 2022, ApJS 259, 35). Funding for the SDSS and SDSS-II was provided by the Alfred P. Sloan Foundation,
+        the Participating Institutions, the National Science Foundation, the U.S. Department of Energy, NASA, the Japanese
+        Monbukagakusho, the Max Planck Society and the Higher Education Funding Council for England (www.sdss.org).
+        Boötes Void: Kirshner et al. (1987), ApJ 314, 493; Thompson &amp; Gregory (2011), arXiv:1109.1268.
         1986 slice: de Lapparent, Geller &amp; Huchra (1986), ApJ 302, L1. Great Wall: Geller &amp; Huchra (1989),
         Science 246, 897. Cosmology: Planck 2018 VI, arXiv:1807.06209. SH0ES: Riess et al. (2022), ApJL 934, L7.</p>
     </div>
@@ -208,7 +243,8 @@
   Galaxy data: <a href="https://lweb.cfa.harvard.edu/~dfabricant/huchra/zcat/">CfA Redshift Survey</a>,
   J. Huchra et al., Smithsonian Astrophysical Observatory;
   <a href="https://heasarc.gsfc.nasa.gov/W3Browse/galaxy-catalog/sixdfgs.html">6dFGS Final Release</a>, Jones et al. 2004, 2009;
-  <a href="https://doi.org/10.26093/cds/vizier.21990026">2MASS Redshift Survey</a>, Huchra et al. 2012 (via CDS VizieR).
+  <a href="https://doi.org/10.26093/cds/vizier.21990026">2MASS Redshift Survey</a>, Huchra et al. 2012 (via CDS VizieR);
+  <a href="https://www.sdss4.org/dr17/">Sloan Digital Sky Survey</a> DR17.
   <span class="footer-extra">Cosmology: Planck Collaboration. Built with three.js, KaTeX and Astropy.</span>
   <a href="https://github.com/dansternofbeyer/spacetime-visualizations/blob/main/CREDITS.md">Full credits</a>.
 </footer>
@@ -277,6 +313,38 @@ const PhysicsCore = {
     return PhysicsCore.integrateFromZero((z) => 1 / PhysicsCore.dimensionlessHubbleParameter(z, cosmology), redshift);
   },
 
+  /**
+   * A lookup table of ∫₀^z dz'/E(z') for many galaxies at once. Points are evenly spaced in u = ln(1+z),
+   * where dz/E = (1+z)/E du is smooth, and each step is integrated with Simpson's rule and summed.
+   */
+  buildComovingDistanceTable(maximumRedshift, steps = 16384, cosmology = Planck2018) {
+    const logStep = Math.log1p(maximumRedshift) / steps;
+    const integrals = new Float64Array(steps + 1);
+    const integrandInLog = (u) => {
+      const onePlusZ = Math.exp(u);
+      return onePlusZ / PhysicsCore.dimensionlessHubbleParameter(onePlusZ - 1, cosmology);
+    };
+    for (let step = 0; step < steps; step++) {
+      const start = step * logStep;
+      integrals[step + 1] = integrals[step]
+        + (logStep / 6) * (integrandInLog(start) + 4 * integrandInLog(start + logStep / 2) + integrandInLog(start + logStep));
+    }
+    return { logStep, integrals };
+  },
+
+  /** ∫₀^z dz'/E(z') from a table made by buildComovingDistanceTable, by linear interpolation in ln(1+z). */
+  comovingDistanceIntegralFromTable(table, redshift) {
+    const position = Math.log1p(redshift) / table.logStep;
+    const lower = Math.min(Math.floor(position), table.integrals.length - 2);
+    const fraction = position - lower;
+    return table.integrals[lower] * (1 - fraction) + table.integrals[lower + 1] * fraction;
+  },
+
+  /** A distance given in h⁻¹ Mpc (h = H₀ / 100 km/s/Mpc), converted to Mpc for the given H₀. */
+  hInverseMegaparsecsToMpc(distanceHInverseMpc, hubbleConstant) {
+    return distanceHInverseMpc / (hubbleConstant / 100);
+  },
+
   /** Comoving distance (where the galaxy is today) in Mpc, flat ΛCDM. */
   comovingDistanceMpc(redshift, hubbleConstant = Planck2018.hubbleConstant, cosmology = Planck2018) {
     return PhysicsCore.hubbleDistanceMpc(hubbleConstant) * PhysicsCore.comovingDistanceIntegral(redshift, cosmology);
@@ -340,6 +408,14 @@ const PhysicsSelfTests = [
     expected: 3.2615638, relativeTolerance: 1e-7, refKey: "units.million_light_years_per_megaparsec", source: "Astropy units" },
   { name: "Low-z limit: ΛCDM distance → cz/H₀ at z = 1e-4", actual: () => PhysicsCore.comovingDistanceMpc(1e-4) / (1e-4 * PhysicsCore.hubbleDistanceMpc(67.66)),
     expected: 1, relativeTolerance: 1e-4, source: "Hogg (1999): D_C ≈ cz/H₀ for z ≪ 1" },
+  { name: "Distance table matches direct integral at z = 0.05",
+    actual: () => PhysicsCore.comovingDistanceIntegralFromTable(PhysicsCore.buildComovingDistanceTable(4), 0.05) / PhysicsCore.comovingDistanceIntegral(0.05),
+    expected: 1, relativeTolerance: 1e-7, source: "Consistency of two integration methods" },
+  { name: "Distance table matches direct integral at z = 3.5",
+    actual: () => PhysicsCore.comovingDistanceIntegralFromTable(PhysicsCore.buildComovingDistanceTable(4), 3.5) / PhysicsCore.comovingDistanceIntegral(3.5),
+    expected: 1, relativeTolerance: 1e-6, source: "Consistency of two integration methods" },
+  { name: "31 h⁻¹ Mpc at H₀ = 50 is 62 Mpc (Boötes Void radius)", actual: () => PhysicsCore.hInverseMegaparsecsToMpc(31, 50),
+    expected: 62, relativeTolerance: 1e-12, source: "Definition of h; Kirshner et al. (1987)" },
   { name: "North celestial pole maps to +y", actual: () => PhysicsCore.equatorialToScene(123, 90, 1)[1],
     expected: 1, relativeTolerance: 1e-12, source: "Definition of the scene frame" },
   { name: "RA 6h on the equator maps to −z", actual: () => PhysicsCore.equatorialToScene(90, 0, 1)[2],
@@ -379,6 +455,32 @@ const LANDMARKS = [
 ];
 const PICK_RADIUS_PIXELS = 12;
 
+/**
+ * Unpacks a survey stored as base64 binary columns (see data/build_sdss.py) into typed arrays.
+ * Names aren't stored; galaxyName() builds the IAU-style SDSS designation from the position instead.
+ */
+function decodePackedSurvey(packed) {
+  const binary = atob(packed.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  const count = packed.count;
+  const byteSizes = { float32: 4, int32: 4, uint16: 2 };
+  const arrayTypes = { float32: Float32Array, int32: Int32Array, uint16: Uint16Array };
+  const columns = {};
+  let offset = 0;
+  for (const column of packed.columns) {
+    columns[column.name] = new arrayTypes[column.type](bytes.buffer, offset, count);
+    offset += count * byteSizes[column.type];
+  }
+  const magnitude = new Float32Array(count);
+  for (let index = 0; index < count; index++) {
+    const millimagnitudes = columns.rMillimagnitudes[index];
+    magnitude[index] = millimagnitudes === 0 ? NaN : millimagnitudes / 1000;
+  }
+  return { names: null, raDegrees: columns.raDegrees, decDegrees: columns.decDegrees,
+    czKmPerS: columns.czKmPerS, magnitude };
+}
+
 // Each survey: its data, the c it used to turn z into cz, and its magnitude band and limit.
 // Brightness colours span 5.5 magnitudes up from each survey's own faint limit.
 const SURVEYS = [
@@ -388,7 +490,10 @@ const SURVEYS = [
     magnitudeBand: "b_J", faintLimit: 16.75, color: new THREE.Color("#4cc9f0") },
   { label: "2MRS", data: TWOMRS_GALAXIES, speedOfLightKmPerS: PhysicsConstants.speedOfLightKmPerS,
     magnitudeBand: "K_s", faintLimit: 11.75, color: new THREE.Color("#f472d0") },
+  { label: "SDSS", data: decodePackedSurvey(SDSS_GALAXIES_PACKED), speedOfLightKmPerS: PhysicsConstants.speedOfLightKmPerS,
+    magnitudeBand: "r", faintLimit: 17.77, color: new THREE.Color("#8be38b"), namePrefix: "SDSS J" },
 ];
+const SDSS_SURVEY_INDEX = 3;
 const MAGNITUDE_COLOR_SPAN = 5.5;
 
 const viewState = {
@@ -396,26 +501,35 @@ const viewState = {
   hubbleConstant: Planck2018.hubbleConstant,
   sample: "all",
   maximumVelocity: INITIAL_MAXIMUM_VELOCITY,
+  showPublishedVoids: true,
+  focusVoidIndex: -1,     // index into PUBLISHED_VOIDS when only galaxies around one void are shown
   colorMode: "velocity",
   units: "mpc",
   pointSize: 2,
   selectedIndex: -1,
 };
 
-// ===== Galaxy data (both surveys merged into flat arrays) =====
+// ===== Galaxy data (all surveys merged into flat typed arrays) =====
 
 function combineSurveys() {
-  const catalog = { names: [], raDegrees: [], decDegrees: [], czKmPerS: [], magnitude: [], surveyIndex: [], in1986Slice: [] };
+  const total = SURVEYS.reduce((sum, survey) => sum + survey.data.czKmPerS.length, 0);
+  const catalog = {
+    names: [],                                // only for surveys that store names; see galaxyName()
+    raDegrees: new Float64Array(total), decDegrees: new Float64Array(total),
+    czKmPerS: new Int32Array(total), magnitude: new Float32Array(total),
+    surveyIndex: new Uint8Array(total), in1986Slice: new Uint8Array(total),
+  };
+  let catalogIndex = 0;
   SURVEYS.forEach((survey, surveyIndex) => {
     const data = survey.data;
-    for (let index = 0; index < data.czKmPerS.length; index++) {
-      catalog.names.push(data.names[index]);
-      catalog.raDegrees.push(data.raDegrees[index]);
-      catalog.decDegrees.push(data.decDegrees[index]);
-      catalog.czKmPerS.push(data.czKmPerS[index]);
-      catalog.magnitude.push(data.magnitude[index]);
-      catalog.surveyIndex.push(surveyIndex);
-      catalog.in1986Slice.push(data.in1986Slice ? data.in1986Slice[index] : 0);
+    for (let index = 0; index < data.czKmPerS.length; index++, catalogIndex++) {
+      if (data.names) catalog.names[catalogIndex] = data.names[index];
+      catalog.raDegrees[catalogIndex] = data.raDegrees[index];
+      catalog.decDegrees[catalogIndex] = data.decDegrees[index];
+      catalog.czKmPerS[catalogIndex] = data.czKmPerS[index];
+      catalog.magnitude[catalogIndex] = data.magnitude[index] ?? NaN;
+      catalog.surveyIndex[catalogIndex] = surveyIndex;
+      catalog.in1986Slice[catalogIndex] = data.in1986Slice ? data.in1986Slice[index] : 0;
     }
   });
   return catalog;
@@ -423,11 +537,35 @@ function combineSurveys() {
 
 const galaxyCatalog = combineSurveys();
 const galaxyCount = galaxyCatalog.czKmPerS.length;
-const galaxyRedshifts = galaxyCatalog.czKmPerS.map((cz, index) =>
-  PhysicsCore.redshiftFromVelocity(cz, SURVEYS[galaxyCatalog.surveyIndex[index]].speedOfLightKmPerS));
-// ∫dz/E(z) doesn't depend on H₀, so it is computed once here and only rescaled when H₀ changes.
-const galaxyDistanceIntegrals = galaxyRedshifts.map((redshift) => (redshift > 0 ? PhysicsCore.comovingDistanceIntegral(redshift) : 0));
-let visibleGalaxyIndices = [];      // catalog index for each point in the geometry
+const galaxyRedshifts = new Float64Array(galaxyCount);
+for (let index = 0; index < galaxyCount; index++) {
+  galaxyRedshifts[index] = PhysicsCore.redshiftFromVelocity(
+    galaxyCatalog.czKmPerS[index], SURVEYS[galaxyCatalog.surveyIndex[index]].speedOfLightKmPerS);
+}
+// ∫dz/E(z) doesn't depend on H₀, so it is computed once here (from a lookup table, since there are
+// ~820,000 galaxies) and only rescaled by c/H₀ when H₀ changes.
+const distanceTable = PhysicsCore.buildComovingDistanceTable(galaxyRedshifts.reduce((largest, z) => Math.max(largest, z), 0));
+const galaxyDistanceIntegrals = new Float64Array(galaxyCount);
+for (let index = 0; index < galaxyCount; index++) {
+  if (galaxyRedshifts[index] > 0) galaxyDistanceIntegrals[index] = PhysicsCore.comovingDistanceIntegralFromTable(distanceTable, galaxyRedshifts[index]);
+}
+
+/** Catalog name, or the IAU-style designation "SDSS Jhhmmss.ss+ddmmss.s" (truncated, as SDSS asks) for SDSS galaxies. */
+function galaxyName(index) {
+  const survey = SURVEYS[galaxyCatalog.surveyIndex[index]];
+  if (!survey.namePrefix) return galaxyCatalog.names[index];
+  const pad = (value, width) => String(value).padStart(width, "0");
+  const raHundredthsOfSecond = Math.floor((galaxyCatalog.raDegrees[index] / 15) * 3600 * 100);
+  const raText = pad(Math.floor(raHundredthsOfSecond / 360000), 2) + pad(Math.floor((raHundredthsOfSecond % 360000) / 6000), 2)
+    + pad(((raHundredthsOfSecond % 6000) / 100).toFixed(2), 5);
+  const declination = galaxyCatalog.decDegrees[index];
+  const decTenthsOfArcsecond = Math.floor(Math.abs(declination) * 3600 * 10);
+  const decText = (declination < 0 ? "-" : "+") + pad(Math.floor(decTenthsOfArcsecond / 36000), 2)
+    + pad(Math.floor((decTenthsOfArcsecond % 36000) / 600), 2) + pad(((decTenthsOfArcsecond % 600) / 10).toFixed(1), 4);
+  return survey.namePrefix + raText + decText;
+}
+
+let visibleGalaxyIndices = new Int32Array(0);   // catalog index for each point in the geometry
 const galaxyScenePositions = new Float32Array(galaxyCount * 3);
 
 function galaxyDistanceMpc(index) {
@@ -451,12 +589,13 @@ function isGalaxyVisible(index) {
   const cz = galaxyCatalog.czKmPerS[index];
   if (cz <= 0 || cz > viewState.maximumVelocity) return false;
   switch (viewState.sample) {
-    case "cfa2": return galaxyCatalog.surveyIndex[index] === 0;
-    case "6dfgs": return galaxyCatalog.surveyIndex[index] === 1;
-    case "2mrs": return galaxyCatalog.surveyIndex[index] === 2;
-    case "slice": return galaxyCatalog.in1986Slice[index] === 1;
-    default: return true;
+    case "cfa2": if (galaxyCatalog.surveyIndex[index] !== 0) return false; break;
+    case "6dfgs": if (galaxyCatalog.surveyIndex[index] !== 1) return false; break;
+    case "2mrs": if (galaxyCatalog.surveyIndex[index] !== 2) return false; break;
+    case "sdss": if (galaxyCatalog.surveyIndex[index] !== SDSS_SURVEY_INDEX) return false; break;
+    case "slice": if (galaxyCatalog.in1986Slice[index] !== 1) return false; break;
   }
+  return viewState.focusVoidIndex < 0 || isNearFocusedVoid(index);
 }
 
 function findCatalogIndex(catalogName) {
@@ -468,11 +607,12 @@ function findCatalogIndex(catalogName) {
 // Viridis-like stops: perceptually even and readable for color-blind viewers.
 const COLOR_STOPS = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"].map((hex) => new THREE.Color(hex));
 
-function colorForFraction(fraction) {
+/** Writes the colour for a 0–1 fraction into `target` (reused, because ~800,000 points are coloured at once). */
+function colorForFraction(fraction, target) {
   const clamped = Math.min(1, Math.max(0, fraction)) * (COLOR_STOPS.length - 1);
   const lower = Math.floor(clamped);
   const upper = Math.min(COLOR_STOPS.length - 1, lower + 1);
-  return COLOR_STOPS[lower].clone().lerp(COLOR_STOPS[upper], clamped - lower);
+  return target.copy(COLOR_STOPS[lower]).lerp(COLOR_STOPS[upper], clamped - lower);
 }
 
 function usesLogVelocityColors() {
@@ -485,14 +625,15 @@ function velocityColorFraction(czKmPerS) {
     / Math.log(viewState.maximumVelocity / LOG_COLOR_MINIMUM_VELOCITY);
 }
 
-function colorForGalaxy(index) {
+function colorForGalaxy(index, target) {
   const survey = SURVEYS[galaxyCatalog.surveyIndex[index]];
-  if (viewState.colorMode === "survey") return survey.color;
+  if (viewState.colorMode === "survey") return target.copy(survey.color);
   if (viewState.colorMode === "velocity") {
-    return colorForFraction(velocityColorFraction(galaxyCatalog.czKmPerS[index]));
+    return colorForFraction(velocityColorFraction(galaxyCatalog.czKmPerS[index]), target);
   }
-  const magnitude = galaxyCatalog.magnitude[index] ?? survey.faintLimit;
-  return colorForFraction((survey.faintLimit - magnitude) / MAGNITUDE_COLOR_SPAN);  // brighter → yellower
+  const storedMagnitude = galaxyCatalog.magnitude[index];
+  const magnitude = Number.isFinite(storedMagnitude) ? storedMagnitude : survey.faintLimit;
+  return colorForFraction((survey.faintLimit - magnitude) / MAGNITUDE_COLOR_SPAN, target);  // brighter → yellower
 }
 
 function surveyLegendGradient() {
@@ -646,17 +787,26 @@ function formatLookbackTime(lookbackMyr) {
 
 // ===== Rebuilding the view =====
 
-function rebuildGeometry() {
-  visibleGalaxyIndices = [];
-  for (let index = 0; index < galaxyCount; index++) if (isGalaxyVisible(index)) visibleGalaxyIndices.push(index);
+const reusableColor = new THREE.Color();
 
-  const positions = new Float32Array(visibleGalaxyIndices.length * 3);
-  const colors = new Float32Array(visibleGalaxyIndices.length * 3);
-  visibleGalaxyIndices.forEach((catalogIndex, pointIndex) => {
-    positions.set(galaxyScenePositions.subarray(catalogIndex * 3, catalogIndex * 3 + 3), pointIndex * 3);
-    const color = colorForGalaxy(catalogIndex);
-    colors.set([color.r, color.g, color.b], pointIndex * 3);
-  });
+function rebuildGeometry() {
+  const chosen = new Int32Array(galaxyCount);
+  let visibleCount = 0;
+  for (let index = 0; index < galaxyCount; index++) if (isGalaxyVisible(index)) chosen[visibleCount++] = index;
+  visibleGalaxyIndices = chosen.slice(0, visibleCount);
+
+  const positions = new Float32Array(visibleCount * 3);
+  const colors = new Float32Array(visibleCount * 3);
+  for (let pointIndex = 0; pointIndex < visibleCount; pointIndex++) {
+    const catalogIndex = visibleGalaxyIndices[pointIndex];
+    positions[pointIndex * 3] = galaxyScenePositions[catalogIndex * 3];
+    positions[pointIndex * 3 + 1] = galaxyScenePositions[catalogIndex * 3 + 1];
+    positions[pointIndex * 3 + 2] = galaxyScenePositions[catalogIndex * 3 + 2];
+    colorForGalaxy(catalogIndex, reusableColor);
+    colors[pointIndex * 3] = reusableColor.r;
+    colors[pointIndex * 3 + 1] = reusableColor.g;
+    colors[pointIndex * 3 + 2] = reusableColor.b;
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -685,6 +835,7 @@ function updateLabelsAndRings() {
 
 function refreshEverything() {
   computeAllScenePositions();
+  updateVoidMarkers();     // before rebuildGeometry, which uses the void positions when focused
   rebuildGeometry();
   updateLabelsAndRings();
   updateLegend();
@@ -706,7 +857,7 @@ function showReadout(index) {
   const hubbleDistance = PhysicsCore.hubbleLawDistanceMpc(cz, viewState.hubbleConstant);
   const magnitude = galaxyCatalog.magnitude[index];
 
-  document.getElementById("readout-name").textContent = galaxyCatalog.names[index];
+  document.getElementById("readout-name").textContent = galaxyName(index);
   document.getElementById("readout-survey").textContent = SURVEYS[galaxyCatalog.surveyIndex[index]].label;
   document.getElementById("readout-position").textContent =
     `${galaxyCatalog.raDegrees[index].toFixed(3)}°, ${galaxyCatalog.decDegrees[index] >= 0 ? "+" : ""}${galaxyCatalog.decDegrees[index].toFixed(3)}°`;
@@ -718,24 +869,33 @@ function showReadout(index) {
     `${formatDistance(hubbleDistance)} (${(((hubbleDistance - lcdmDistance) / lcdmDistance) * 100).toFixed(2)}%)${hubbleLawNote}`;
   document.getElementById("readout-lookback").textContent =
     formatLookbackTime(PhysicsCore.lookbackTimeMyr(redshift, viewState.hubbleConstant));
-  document.getElementById("readout-magnitude").textContent = magnitude == null ? "—" : `${magnitude.toFixed(2)} (${SURVEYS[galaxyCatalog.surveyIndex[index]].magnitudeBand})`;
+  document.getElementById("readout-magnitude").textContent = Number.isFinite(magnitude)
+    ? `${magnitude.toFixed(2)} (${SURVEYS[galaxyCatalog.surveyIndex[index]].magnitudeBand})` : "—";
 
   selectionMarker.position.fromArray(galaxyScenePositions, index * 3);
 }
 
 // ===== Picking (nearest galaxy on screen) =====
 
-const projectedPoint = new THREE.Vector3();
+const viewProjectionMatrix = new THREE.Matrix4();
 
 function findGalaxyNearScreenPoint(clientX, clientY) {
   const bounds = renderer.domElement.getBoundingClientRect();
   let bestIndex = -1;
   let bestDistanceSquared = PICK_RADIUS_PIXELS ** 2;
-  for (const catalogIndex of visibleGalaxyIndices) {
-    projectedPoint.fromArray(galaxyScenePositions, catalogIndex * 3).project(camera);
-    if (projectedPoint.z > 1) continue;  // behind the camera
-    const screenX = ((projectedPoint.x + 1) / 2) * bounds.width + bounds.left;
-    const screenY = ((1 - projectedPoint.y) / 2) * bounds.height + bounds.top;
+  // The projection is written out by hand (instead of Vector3.project) because it runs for every
+  // visible galaxy, up to ~820,000, on each hover.
+  viewProjectionMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const m = viewProjectionMatrix.elements;   // column-major
+  for (let pointIndex = 0; pointIndex < visibleGalaxyIndices.length; pointIndex++) {
+    const catalogIndex = visibleGalaxyIndices[pointIndex];
+    const x = galaxyScenePositions[catalogIndex * 3];
+    const y = galaxyScenePositions[catalogIndex * 3 + 1];
+    const z = galaxyScenePositions[catalogIndex * 3 + 2];
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (w <= 0) continue;  // behind the camera
+    const screenX = (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2) * bounds.width + bounds.left;
+    const screenY = ((1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2) * bounds.height + bounds.top;
     const distanceSquared = (screenX - clientX) ** 2 + (screenY - clientY) ** 2;
     if (distanceSquared < bestDistanceSquared) { bestDistanceSquared = distanceSquared; bestIndex = catalogIndex; }
   }
@@ -756,6 +916,83 @@ function handlePendingPointer() {
   const index = findGalaxyNearScreenPoint(pendingPointer.x, pendingPointer.y);
   pendingPointer = null;
   if (index >= 0 && index !== viewState.selectedIndex) { viewState.selectedIndex = index; showReadout(index); }
+}
+
+// ===== Published voids =====
+
+// When focusing on a void, show a slice through its centre, facing the camera: galaxies within this many
+// void radii of the centre in the slice's plane, and within ± this fraction of a radius of the plane.
+// A slice (rather than a ball) keeps galaxies in front of and behind the void from filling it in on screen.
+const VOID_FOCUS_RADIUS_FACTOR = 2.5;
+const VOID_FOCUS_SLICE_HALF_THICKNESS = 0.3;
+const VOID_MARKER_COLOR = 0xffffff;
+
+const voidMarkers = PUBLISHED_VOIDS.map((publishedVoid) => {
+  const group = new THREE.Group();
+  const sphere = new THREE.LineSegments(
+    new THREE.WireframeGeometry(new THREE.SphereGeometry(1, 24, 16)),
+    new THREE.LineBasicMaterial({ color: VOID_MARKER_COLOR, transparent: true, opacity: 0.35 }));
+  group.add(sphere);
+  const label = makeLabel(`${publishedVoid.name} (Kirshner et al. 1987)`);
+  group.add(label);
+  scene.add(group);
+  return { publishedVoid, group, sphere, label, centre: new THREE.Vector3(), radiusMpc: 0, sliceNormal: new THREE.Vector3() };
+});
+
+/** Places each void sphere for the current distance model and H₀ (radii are stored in h⁻¹ Mpc). */
+function updateVoidMarkers() {
+  for (const marker of voidMarkers) {
+    const { publishedVoid } = marker;
+    const centreDistance = viewState.distanceModel === "lcdm"
+      ? PhysicsCore.comovingDistanceMpc(PhysicsCore.redshiftFromVelocity(publishedVoid.czKmPerS), viewState.hubbleConstant)
+      : PhysicsCore.hubbleLawDistanceMpc(publishedVoid.czKmPerS, viewState.hubbleConstant);
+    marker.centre.fromArray(PhysicsCore.equatorialToScene(publishedVoid.raDegrees, publishedVoid.decDegrees, centreDistance));
+    marker.radiusMpc = PhysicsCore.hInverseMegaparsecsToMpc(publishedVoid.radiusHInverseMpc, viewState.hubbleConstant);
+    marker.group.position.copy(marker.centre);
+    marker.sphere.scale.setScalar(marker.radiusMpc);
+    marker.label.position.set(0, marker.radiusMpc * 1.1, 0);
+    marker.group.visible = viewState.showPublishedVoids;
+  }
+}
+
+function isNearFocusedVoid(index) {
+  const marker = voidMarkers[viewState.focusVoidIndex];
+  const dx = galaxyScenePositions[index * 3] - marker.centre.x;
+  const dy = galaxyScenePositions[index * 3 + 1] - marker.centre.y;
+  const dz = galaxyScenePositions[index * 3 + 2] - marker.centre.z;
+  const distanceFromPlane = dx * marker.sliceNormal.x + dy * marker.sliceNormal.y + dz * marker.sliceNormal.z;
+  return Math.abs(distanceFromPlane) < VOID_FOCUS_SLICE_HALF_THICKNESS * marker.radiusMpc
+    && dx * dx + dy * dy + dz * dz < (VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc) ** 2;
+}
+
+/** Shows only the galaxies around one void and points the camera at it; calling again returns to the full map. */
+function toggleVoidFocus(voidIndex) {
+  const button = document.getElementById("focus-bootes");
+  if (viewState.focusVoidIndex === voidIndex) {
+    viewState.focusVoidIndex = -1;
+    button.textContent = "Focus on the Boötes Void";
+    rebuildGeometry();
+    updateLabelsAndRings();
+    viewFromSide();
+    return;
+  }
+  viewState.focusVoidIndex = voidIndex;
+  button.textContent = "Show the whole map";
+  const marker = voidMarkers[voidIndex];
+  // Make sure the velocity limit reaches past the far side of the focus region.
+  const farSideVelocity = marker.publishedVoid.czKmPerS + VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc * viewState.hubbleConstant * 1.1;
+  if (viewState.maximumVelocity < farSideVelocity) setMaximumVelocity(Math.ceil(farSideVelocity / 1000) * 1000);
+  // Look at the void from the side (across our line of sight, so redshift-space stretching runs
+  // across the screen), and cut the slice square-on to that view.
+  const outward = marker.centre.clone().normalize();
+  const sideways = new THREE.Vector3(0, 1, 0).cross(outward).normalize();
+  camera.up.set(0, 1, 0);
+  camera.position.copy(marker.centre).addScaledVector(sideways, 6 * marker.radiusMpc);
+  controls.target.copy(marker.centre);
+  controls.update();
+  marker.sliceNormal.copy(sideways);
+  rebuildGeometry();
+  updateLabelsAndRings();
 }
 
 // ===== Camera views =====
@@ -842,11 +1079,22 @@ function showVelocityLimit() {
     `${viewState.maximumVelocity.toLocaleString()} km/s (z = ${redshift < 0.1 ? redshift.toFixed(3) : redshift.toFixed(2)})`;
 }
 
+function setMaximumVelocity(velocity) {
+  viewState.maximumVelocity = velocity;
+  document.getElementById("velocity-slider").value = velocityToSliderPosition(velocity);
+  showVelocityLimit();
+}
+
 document.getElementById("velocity-slider").addEventListener("input", (event) => {
   viewState.maximumVelocity = sliderPositionToVelocity(Number(event.target.value));
   showVelocityLimit();
   rebuildGeometry(); updateLabelsAndRings(); updateLegend(); showReadout(viewState.selectedIndex);
 });
+document.getElementById("show-published-voids").addEventListener("change", (event) => {
+  viewState.showPublishedVoids = event.target.checked;
+  updateVoidMarkers();
+});
+document.getElementById("focus-bootes").addEventListener("click", () => toggleVoidFocus(0));
 document.getElementById("size-slider").addEventListener("input", (event) => {
   viewState.pointSize = Number(event.target.value);
   galaxyMaterial.size = viewState.pointSize;

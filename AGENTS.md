@@ -10,7 +10,13 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 
 ## Current state (2026-11-15)
 
-- `galaxy-map.html`: working prototype, a 3D map of ~158,500 galaxies (CfA2 north + 6dFGS south + 2MRS whole sky). All 13 physics self-tests pass.
+- `galaxy-map.html`: working prototype, a 3D map of ~823,800 galaxies (CfA2 north + 6dFGS south + 2MRS whole sky + SDSS
+  northern cap to z = 0.25), with the published Boötes Void drawn and a "focus" slice through it. All 16 physics self-tests pass.
+  **Void work (owner's plan, 2026-11-30):** phase 1 done (SDSS + Boötes Void). Next: 2) density-contrast field δ = n/n̄ − 1
+  from volume-limited samples, 3) sphere-fitting void finder (VoidFinder-style) plus the published Douglass et al. 2023
+  catalog for comparison, 4) the owner's experimental "bubble physics" methods (void outflow / effective pressure on walls,
+  foam-like fitting), clearly labelled as experimental. Void finding runs in Python build scripts; the page loads results.
+  Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
 - `gravitational-redshift.html` (added 2026-11-16): working prototype. Radial light from A to B around a 12 km
   star or, above Buchdahl's limit (~3.6 M☉), a black hole. Views: warped cube grid and Flamm's paraboloid. All 16 physics self-tests pass.
   The owner asked to see this first version before more controls are added.
@@ -34,7 +40,10 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 | Path | Purpose |
 |---|---|
 | `index.html` | Landing page |
-| `galaxy-map.html` | CfA2 galaxy map (physics core + three.js view) |
+| `galaxy-map.html` | Galaxy redshift map, four surveys + published voids (physics core + three.js view) |
+| `data/sdss-galaxies.js` | SDSS galaxies as packed base64 binary columns; built by `data/fetch_sdss.py` then `data/build_sdss.py` (run after the other surveys) |
+| `data/published-voids.js` | Voids from the literature (Boötes so far); built by `data/build_published_voids.py` |
+| `data/check_bootes_void.py` | Checks the Boötes Void's underdensity in SDSS |
 | `milky-way-andromeda.html` | Milky Way and Andromeda in weak-field gravity: light, clocks, observers, warped grid |
 | `expanding-gas.html` | Expanding dust ball (Oppenheimer–Snyder): light from the centre, redshift in three steps |
 | `two-body-problem.html` | Two static stars (Weyl / Israel–Khan double Schwarzschild): light between them, clocks, observer frames |

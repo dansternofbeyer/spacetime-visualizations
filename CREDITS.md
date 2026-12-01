@@ -38,6 +38,24 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
     (doi:10.26093/cds/vizier). The original description of the VizieR service was published in
     Ochsenbein, Bauer & Marcout (2000), A&AS 143, 23.
 
+- **Sloan Digital Sky Survey (SDSS)**, Legacy main galaxy sample, used in `galaxy-map.html` (via `data/sdss-galaxies.js`),
+  retrieved from the **SDSS DR17 SkyServer**. SDSS considers all data in its public data releases to be in the public domain.
+  We cite the DR17 paper, Abdurro'uf et al. (2022), ApJS 259, 35; the main galaxy sample selection, Strauss et al. (2002),
+  "Spectroscopic Target Selection in the Sloan Digital Sky Survey: The Main Galaxy Sample", AJ 124, 1810; and the survey,
+  York et al. (2000), AJ 120, 1579. SDSS galaxies are named with IAU designations ("SDSS Jhhmmss.ss+ddmmss.s"), as SDSS asks.
+  SDSS-I/II acknowledgement: Funding for the SDSS and SDSS-II has been provided by the Alfred P. Sloan Foundation, the
+  Participating Institutions, the National Science Foundation, the U.S. Department of Energy, the National Aeronautics and
+  Space Administration, the Japanese Monbukagakusho, the Max Planck Society, and the Higher Education Funding Council for
+  England. The SDSS Web Site is http://www.sdss.org/. The SDSS is managed by the Astrophysical Research Consortium for the
+  Participating Institutions (full list: https://classic.sdss.org/dr7/coverage/credits.php).
+
+## Published voids
+
+- **R. P. Kirshner, A. Oemler, P. L. Schechter & S. A. Shectman** (1987), "A survey of the Boötes void", ApJ 314, 493.
+  Centre, velocity and radius of the Boötes Void drawn in `galaxy-map.html`. Discovery: Kirshner et al. (1981), ApJ 248, L57.
+- **D. Thompson & S. A. Gregory** (2011), "An Historical View: The Discovery of Voids in the Galaxy Distribution",
+  arXiv:1109.1268. The ~34 h⁻¹ Mpc radius used to judge the uncertainty of the Boötes Void's size.
+
 ## Science (equations and parameter values)
 
 - **Planck Collaboration** (2020), "Planck 2018 results. VI. Cosmological parameters", A&A 641, A6,
