@@ -17,6 +17,19 @@
 - **Known limits:** about 8,000 deg², mostly the northern Galactic cap; r ≤ 17.77, so beyond z ≈ 0.11 only luminous galaxies
   remain; ~6% of targets missed where two galaxies are closer than 55″ (fibre collisions).
 
+## SDSS density contrast (`density-field.js`)
+
+- **Built by:** `uv run data/build_density_field.py` from the SDSS CSVs (no extra downloads). See the script for the method.
+- **Two tiers,** both volume-limited, ΛCDM distances in h⁻¹ Mpc, equatorial Cartesian grids:
+  - detailed: z < 0.114, M_r < −20.92 (no K-correction), 169,205 galaxies, 4 h⁻¹ Mpc cells, Gaussian σ = 8 h⁻¹ Mpc;
+  - large-scale: z < 0.24, M_r < −22.70, 28,572 galaxies, 10 h⁻¹ Mpc cells, σ = 20.9 h⁻¹ Mpc (the mean galaxy separation).
+- **Method:** counts and survey coverage smoothed with the same kernel and divided (normalized convolution); n̄(d) measured
+  in 30 h⁻¹ Mpc shells; cells with < 60% kernel coverage dropped. Footprint from the full SDSS sample on a ~1° grid (8,273 deg²).
+- **Checks** (printed, and stored in the file): mean δ +0.022 / +0.035; δ at the Boötes Void's published centre −0.76 / −0.47;
+  volume with δ < −0.5: 18.6% / 4.8%.
+- **Encoding:** one byte per cell; 0 = outside the survey, 1–255 = ln(1+δ) spread evenly over [ln 0.02, ln 8]. The page's
+  decoder is self-tested against values printed by the script. 5.4 MB, ~0.6 MB compressed.
+
 ## Published voids (`published-voids.js`)
 
 - Built by `uv run data/build_published_voids.py`, which documents each void's source and assumptions.

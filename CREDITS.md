@@ -56,6 +56,11 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
 - **D. Thompson & S. A. Gregory** (2011), "An Historical View: The Discovery of Voids in the Galaxy Distribution",
   arXiv:1109.1268. The ~34 h⁻¹ Mpc radius used to judge the uncertainty of the Boötes Void's size.
 
+- **Methods behind the density-contrast view:** volume-limited samples and smoothed density fields as used throughout
+  void studies (e.g. Hoyle & Vogeley 2002, ApJ 566, 641; Douglass, Veyrat & BenZvi 2023, ApJS 265, 7, whose SDSS DR7
+  volume limit, z < 0.114 and M_r − 5 log h < −20.09, our detailed tier follows closely). Void surfaces use the
+  "surface nets" method of S. F. F. Gibson (1998), "Constrained Elastic Surface Nets", MICCAI 1998, LNCS 1496, 888.
+
 ## Science (equations and parameter values)
 
 - **Planck Collaboration** (2020), "Planck 2018 results. VI. Cosmological parameters", A&A 641, A6,
