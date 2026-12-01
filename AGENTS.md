@@ -17,8 +17,12 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   a δ-coloured slice with the surfaces clipped to the slab. Phase 3 done: our VoidFinder run (`data/build_voidfinder.py`)
   and the published Douglass et al. 2023 catalog in `data/voids.js`, drawn as instanced spheres (maximal spheres or all
   holes), clipped to the focus slab in Boötes focus; ours reproduces the published statistics closely (see
-  `data/README.md`). 19 physics self-tests pass. Next: 4) the owner's experimental "bubble physics" methods.
-  Phase 4 ideas: void outflow / effective pressure on walls, foam-like fitting, clearly labelled as experimental.
+  `data/README.md`). Phase 4 done (owner's request 2026-11-30): a draggable section cut (TransformControls arrow,
+  orientation presets, position/thickness sliders) that clips galaxies, voids and surfaces; on the cut: δ colours,
+  linear-theory void-outflow arrows (`data/build_void_physics.py`, optional "relative to the cut's average flow"), and
+  bubble walls by three rules (flat Laguerre; soap, p ∝ 1/R; expansion push by outflow; the last two labelled
+  experimental); a foam-test panel (Plateau's laws, Kelvin, Weaire–Phelan). Finding so far: the void network is only
+  slightly more foam-like than random points. 21 physics self-tests pass.
   Void finding runs in Python build scripts; the page loads results.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
 - `gravitational-redshift.html` (added 2026-11-16): working prototype. Radial light from A to B around a 12 km
@@ -48,6 +52,7 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 | `data/sdss-galaxies.js` | SDSS galaxies as packed base64 binary columns; built by `data/fetch_sdss.py` then `data/build_sdss.py` (run after the other surveys) |
 | `data/published-voids.js` | Voids from the literature (Boötes so far); built by `data/build_published_voids.py` |
 | `data/check_bootes_void.py` | Checks the Boötes Void's underdensity in SDSS |
+| `data/void-physics.js` | Linear-theory outflow velocity grid, per-void outflow, foam-test results; built by `data/build_void_physics.py` |
 | `data/voids.js` | Sphere-fitting void catalogs: ours and Douglass et al. 2023 (CC BY 4.0); built by `data/build_voidfinder.py` |
 | `data/density-field.js` | SDSS density-contrast grids (two tiers), one byte per cell; built by `data/build_density_field.py` |
 | `milky-way-andromeda.html` | Milky Way and Andromeda in weak-field gravity: light, clocks, observers, warped grid |

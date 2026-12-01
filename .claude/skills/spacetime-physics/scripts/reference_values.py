@@ -891,6 +891,7 @@ def build_reference_values():
     # --- Low-redshift values for galaxy-survey maps (CfA2 reaches z ~ 0.05) ---
     values["cosmology.matter_density_om0"] = entry(Planck18.Om0, "", "Matter density parameter Omega_m today", planck)
     values["cosmology.dark_energy_density_ode0"] = entry(Planck18.Ode0, "", "Dark-energy density parameter Omega_Lambda today", planck)
+    values["cosmology.growth_rate_f_z0p08"] = entry(Planck18.Om(0.08) ** 0.55, "", "Linear growth rate f = Omega_m(z)^0.55 at z = 0.08 (Linder 2005)", planck)
     values["units.million_light_years_per_megaparsec"] = entry((1 * u.Mpc).to_value(u.lyr) / 1e6, "Mly/Mpc", "Megaparsec in millions of light-years (IAU parsec, Julian-year light-year)", "Astropy units")
     for redshift in (0.01, 0.023, 0.05):
         label = str(redshift).replace(".", "p")

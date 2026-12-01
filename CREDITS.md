@@ -61,6 +61,14 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
   Zenodo doi:10.5281/zenodo.11043278, **CC BY 4.0**, is shown in `galaxy-map.html` as the "Published (2023)" catalog and
   is the benchmark for our own run. The algorithm itself: F. Hoyle & M. S. Vogeley (2002), ApJ 566, 641, building on
   H. El-Ad & T. Piran (1997), ApJ 491, 421. Software: VAST, the Void Analysis Software Toolkit (Douglass et al.).
+- **Void outflow and bubble physics** (`galaxy-map.html` section cut, `data/build_void_physics.py`):
+  P. J. E. Peebles (1980), *The Large-Scale Structure of the Universe* (Princeton), linear-theory velocity field;
+  E. V. Linder (2005), Phys. Rev. D 72, 043529, growth rate f ≈ Ω_m^0.55; I. Zehavi et al. (2011), ApJ 736, 59, galaxy
+  bias by luminosity (the default b = 1.2); F. Aurenhammer (1987), SIAM J. Comput. 16, 78, power (Laguerre) diagrams.
+- **Foam tests:** J. Plateau (1873), *Statique expérimentale et théorique des liquides soumis aux seules forces
+  moléculaires*, Plateau's laws; W. Thomson (Lord Kelvin) (1887), Phil. Mag. 24, 503, Kelvin's foam; D. Weaire &
+  R. Phelan (1994), Phil. Mag. Lett. 69, 107, the Weaire–Phelan structure; J. L. Meijering (1953), Philips Res. Rep. 8,
+  270, the mean of 48π²/35 + 2 faces per Poisson–Voronoi cell used as a check.
 - **Methods behind the density-contrast view:** volume-limited samples and smoothed density fields as used throughout
   void studies (e.g. Hoyle & Vogeley 2002, ApJ 566, 641; Douglass, Veyrat & BenZvi 2023, ApJS 265, 7, whose SDSS DR7
   volume limit, z < 0.114 and M_r − 5 log h < −20.09, our detailed tier follows closely). Void surfaces use the
@@ -122,8 +130,8 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
 
 ## Software used in the pages
 
-- **three.js** r160 (MIT), https://threejs.org. 3D rendering, OrbitControls, CSS2DRenderer, and the fat-line
-  add-ons (Line2, LineSegments2, LineMaterial).
+- **three.js** r160 (MIT), https://threejs.org. 3D rendering, OrbitControls, CSS2DRenderer, TransformControls (the
+  galaxy map's section-cut arrow), and the fat-line add-ons (Line2, LineSegments2, LineMaterial).
 - **KaTeX** 0.16.11 (MIT), https://katex.org. Equation typesetting.
 - Both are loaded from the **jsDelivr** CDN.
 

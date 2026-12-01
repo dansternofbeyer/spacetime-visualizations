@@ -1,6 +1,6 @@
 # Reference values
 
-Generated 2026-11-21 by `.claude/skills/spacetime-physics/scripts/reference_values.py` (Astropy 7.2.0). Do not edit by hand.
+Generated 2026-11-30 by `.claude/skills/spacetime-physics/scripts/reference_values.py` (Astropy 7.2.0). Do not edit by hand.
 
 | Key | Value | Unit | Description | Source |
 |---|---|---|---|---|
@@ -35,6 +35,7 @@ Generated 2026-11-21 by `.claude/skills/spacetime-physics/scripts/reference_valu
 | `cosmology.redshift_of_max_emission_distance` | 1.5921 |  | z where proper distance at emission (D_A) is largest | Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209) |
 | `cosmology.matter_density_om0` | 0.30966 |  | Matter density parameter Omega_m today | Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209) |
 | `cosmology.dark_energy_density_ode0` | 0.68884631 |  | Dark-energy density parameter Omega_Lambda today | Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209) |
+| `cosmology.growth_rate_f_z0p08` | 0.57091575 |  | Linear growth rate f = Omega_m(z)^0.55 at z = 0.08 (Linder 2005) | Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209) |
 | `units.million_light_years_per_megaparsec` | 3.2615638 | Mly/Mpc | Megaparsec in millions of light-years (IAU parsec, Julian-year light-year) | Astropy units |
 | `cosmology.comoving_distance_z0p01_mpc` | 44.205056 | Mpc | Comoving distance to z = 0.01 | Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209) |
 | `cosmology.lookback_time_z0p01_myr` | 143.46205 | Myr | Lookback time to z = 0.01 | Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209) |

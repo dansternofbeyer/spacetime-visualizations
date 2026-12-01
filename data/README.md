@@ -30,6 +30,18 @@
 - **Encoding:** one byte per cell; 0 = outside the survey, 1–255 = ln(1+δ) spread evenly over [ln 0.02, ln 8]. The page's
   decoder is self-tested against values printed by the script. 5.4 MB, ~0.6 MB compressed.
 
+## Void outflow and foam tests (`void-physics.js`)
+
+- **Built by:** `uv run data/build_void_physics.py` (about 20 s; after the void catalogs). See the script for the method.
+- **Outflow:** linear-theory peculiar velocity from the detailed δ grid by FFT (grid padded ×2), per unit β = f/b, stored on
+  an 8 h⁻¹ Mpc grid as int8 in 6 km/s steps. rms 925 km/s per unit β (about 440 km/s for b = 1.2). Check: each void's mean
+  outflow at its effective radius against v = −⅓ H β R Δ(<R): slope 0.99, r = 0.98 (ours, 1,109 voids); 0.93, 0.92 (published).
+- **Foam tests:** Voronoi tessellation of void maximal-sphere centres (cells ≥ 2 mean spacings inside the survey), random
+  points in the same volume (5 sets), BCC (Kelvin) and A15 (Weaire–Phelan) lattices. Asserted checks: Kelvin 14 faces,
+  Weaire–Phelan 13.5 ± 0.05, Poisson 15.54 ± 0.5, mean dihedral angle exactly 120°. Results (faces, volume spread, rms
+  off 120°, rms off 109.47°): ours 15.38, 0.25, 20.2°, 32.5°; published 15.35, 0.27, 19.9°, 31.6°; random 15.51, 0.41,
+  24.3°, 35.8°; Kelvin 14.00, 0.00, 7.4°, 14.2°; Weaire–Phelan 13.51, 0.01, 5.8°, 7.3°.
+
 ## Sphere-fitting void catalogs (`voids.js`)
 
 - **Ours:** `uv run data/build_voidfinder.py` (about 1–2 minutes) runs a VoidFinder-style search (Hoyle & Vogeley 2002) on

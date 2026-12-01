@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "generated": "2026-11-21",
+    "generated": "2026-11-30",
     "astropy_version": "7.2.0",
     "numpy_version": "2.5.5",
     "generator": ".claude/skills/spacetime-physics/scripts/reference_values.py"
@@ -190,6 +190,12 @@
       "value": 0.6888463055445441,
       "unit": "",
       "description": "Dark-energy density parameter Omega_Lambda today",
+      "source": "Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209)"
+    },
+    "cosmology.growth_rate_f_z0p08": {
+      "value": 0.5709157462354523,
+      "unit": "",
+      "description": "Linear growth rate f = Omega_m(z)^0.55 at z = 0.08 (Linder 2005)",
       "source": "Astropy Planck18 (Planck 2018 VI, arXiv:1807.06209)"
     },
     "units.million_light_years_per_megaparsec": {

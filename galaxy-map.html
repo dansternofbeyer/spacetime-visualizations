@@ -8,7 +8,9 @@
   Published voids (so far the Boötes Void) can be drawn on top, and void regions found from the SDSS
   density contrast δ = n/n̄ − 1 (precomputed by data/build_density_field.py) can be shown as surfaces.
   Voids found by sphere-fitting (our VoidFinder run, data/build_voidfinder.py, and the published
-  Douglass et al. 2023 catalog) can be drawn as spheres.
+  Douglass et al. 2023 catalog) can be drawn as spheres. A draggable section cut slices through
+  everything; on it the page can draw δ, the linear-theory void outflow, and experimental "bubble" walls.
+  A foam-test panel compares the void network with Plateau's laws and the Weaire–Phelan foam.
   All physics lives in the PHYSICS CORE block and is checked by self-tests
   (open with ?selftest, or run .claude/skills/spacetime-physics/scripts/check_physics.mjs).
 
@@ -28,6 +30,7 @@
 <script src="data/published-voids.js"></script>
 <script src="data/density-field.js"></script>
 <script src="data/voids.js"></script>
+<script src="data/void-physics.js"></script>
 <style>
   :root {
     --background: #05070d;
@@ -76,6 +79,11 @@
     pointer-events: none; }
   footer a { color: var(--muted); pointer-events: auto; }
   #panel-toggle { display: none; }
+  .foam-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 6px 0; }
+  .foam-table th, .foam-table td { padding: 2px 3px; text-align: right; border-bottom: 1px solid var(--panel-border); }
+  .foam-table th:first-child, .foam-table td:first-child { text-align: left; }
+  .foam-chart { width: 100%; height: 130px; display: block; margin: 4px 0 8px; }
+  .experimental { color: var(--warning); font-size: 11.5px; }
   .selftest-panel { position: fixed; bottom: 30px; right: 12px; max-width: min(720px, calc(100% - 24px)); max-height: 40%;
     overflow: auto; margin: 0; font-size: 11.5px; background: #0d1220; border: 1px solid var(--panel-border);
     border-radius: 8px; padding: 10px; z-index: 5; }
@@ -143,6 +151,44 @@
     <button data-shape="holes">Whole voids</button>
   </div>
   <p class="note" id="void-catalog-note"></p>
+
+  <h2>Section cut</h2>
+  <label><input type="checkbox" id="cut-enabled"> Cut through the map (drag the arrow to move it)</label>
+  <div class="row">
+    <button class="small" data-cut-orientation="view">Face the view</button>
+    <button class="small" data-cut-orientation="equator">Equator plane</button>
+    <button class="small" data-cut-orientation="meridian">RA 0h–12h plane</button>
+  </div>
+  <label>Position <span class="value" id="cut-offset-value"></span>
+    <input type="range" id="cut-offset" min="-400" max="400" step="1" value="0"></label>
+  <label>Thickness <span class="value" id="cut-thickness-value"></span>
+    <input type="range" id="cut-thickness" min="2" max="150" step="1" value="30"></label>
+  <label><input type="checkbox" id="cut-density" checked> Colour the cut by δ (when a density tier is on)</label>
+  <label><input type="checkbox" id="cut-arrows"> Void outflow arrows (linear theory)</label>
+  <label><input type="checkbox" id="cut-relative" checked> Arrows relative to the cut's average flow</label>
+  <label><input type="checkbox" id="cut-walls"> Bubble walls between voids</label>
+  <div class="segmented row" id="wall-rule">
+    <button data-rule="flat" class="active">Flat (Laguerre)</button>
+    <button data-rule="soap">Soap (p ∝ 1/R)</button>
+    <button data-rule="expansion">Expansion push</button>
+  </div>
+  <label>Galaxy bias b <span class="value" id="bias-value"></span>
+    <input type="range" id="bias-slider" min="1" max="2" step="0.05" value="1.2"></label>
+  <p class="note" id="cut-note"></p>
+  <p class="experimental">"Soap" and "Expansion push" walls are experimental drawing methods, not measured walls.</p>
+
+  <details id="foam-panel">
+    <summary>Foam tests: Plateau's laws and Weaire–Phelan</summary>
+    <p class="note">Voids treated as foam cells whose walls are the bisector planes between void centres (a Voronoi
+      tessellation), compared with random points and with Kelvin's and Weaire–Phelan's foams (flat-walled versions).</p>
+    <table class="foam-table" id="foam-table"></table>
+    <p class="note" id="foam-legend"></p>
+    <p class="note">Angles where three walls meet along an edge (Plateau: 120°):</p>
+    <canvas class="foam-chart" id="foam-dihedral-chart" width="560" height="260"></canvas>
+    <p class="note">Angles between edges meeting at a corner (Plateau: 109.47°):</p>
+    <canvas class="foam-chart" id="foam-vertex-chart" width="560" height="260"></canvas>
+    <p class="note" id="foam-summary"></p>
+  </details>
 
   <h2>Density contrast (SDSS)</h2>
   <div class="segmented row" id="density-tier">
@@ -255,6 +301,28 @@
         K-corrected magnitudes, so the two are an independent check on each other. Both are drawn with ΛCDM distances in
         h⁻¹ Mpc, so they rescale with H₀ and are hidden in Hubble-law mode.</p>
       <p id="void-comparison-note"></p>
+      <p><b>Void outflow.</b> In linear perturbation theory (Peebles 1980) matter flows out of underdense regions:</p>
+      <div class="tex" data-tex="\nabla\cdot\mathbf v = -H f\,\delta_m,\qquad \mathbf v(\mathbf k) = i\,H\,\beta\,\delta_g(\mathbf k)\,\frac{\mathbf k}{k^2},\qquad \beta = f/b"></div>
+      <p><code>data/build_void_physics.py</code> computes this from the detailed δ grid with a Fourier transform. f ≈ Ω<sub>m</sub>(z)<sup>0.55</sup>
+        (Linder 2005) is the growth rate, 0.571 at the sample's median z ≈ 0.08; b is how strongly these luminous galaxies trace
+        matter (about 1.1–1.3 for this luminosity, Zehavi et al. 2011; adjustable). Check: at each void's effective radius,
+        the computed outflow matches the spherical formula v = −⅓ H β R Δ(&lt;R) with slope 0.99 and correlation 0.98 across
+        1,109 voids. Limits: linear theory is only approximate where |δ| approaches 1; the 8 h⁻¹ Mpc smoothing lowers the
+        speeds; outside the survey δ is set to 0, so arrows near survey edges are less reliable.</p>
+      <p><b>Bubble walls</b> (experimental) are drawn on the section cut by giving each point to the void that "wins" it:
+        <i>Flat</i>: smallest |x − c|² − R² (a Laguerre or power diagram: flat walls, as in a foam of equal pressures).
+        <i>Soap</i>: smallest |x − c|/R. Walls become spherical caps curving around the smaller void, as soap films bulge into
+        larger bubbles because pressure ∝ 1/R (Young–Laplace). <i>Expansion push</i>: smallest |x − c|/v<sub>out</sub>, so a void
+        with stronger linear-theory outflow pushes its walls toward weaker neighbours: the owner's "void pressure" idea,
+        as a drawing rule to compare with the real galaxy walls, not a derived law.</p>
+      <p><b>Foam tests.</b> Plateau's laws describe soap foams: films meet in threes at 120° along edges, and edges meet in
+        fours at the tetrahedral angle, arccos(−⅓) ≈ 109.47°. Kelvin's foam (14-faced cells) and the Weaire–Phelan foam
+        (two cell types, 13.5 faces on average, the most efficient equal-volume foam known) obey them exactly once their
+        walls curve. The test treats void centres as foam cells and measures the angles in the flat-walled Voronoi tessellation,
+        for voids, random points, and the flat (Voronoi) versions of Kelvin (BCC lattice) and Weaire–Phelan (A15 lattice).
+        The mean angle where three walls meet is always 120°, so what matters is the spread. Checks: Kelvin gives exactly 14
+        faces, Weaire–Phelan 13.51 (exact 13.5), random points 15.51 (theory 48π²/35 + 2 ≈ 15.54). Only cells at least two
+        mean spacings inside the survey are counted.</p>
       <p><b>The Boötes Void</b> is drawn as published by Kirshner, Oemler, Schechter &amp; Shectman (1987):
         "a large, roughly spherical void of radius 62 Mpc" centred at 14h50m, +46°, v = 15,500 km/s.
         The abstract states neither the epoch nor H₀. The map assumes B1950 (converted to J2000: 222.95°, +45.80°) and
@@ -408,6 +476,17 @@ const PhysicsCore = {
     return Math.exp(Math.log(densityMinimum) + fraction * (Math.log(densityMaximum) - Math.log(densityMinimum))) - 1;
   },
 
+  /** Linear growth rate f ≈ Ω_m(z)^0.55 (Linder 2005), with Ω_m(z) = Ω_m (1+z)³ / E(z)² (matter without neutrinos, as Astropy's Om). */
+  growthRate(redshift, cosmology = Planck2018) {
+    const matterFraction = cosmology.matterDensity * (1 + redshift) ** 3 / PhysicsCore.dimensionlessHubbleParameter(redshift, cosmology) ** 2;
+    return matterFraction ** 0.55;
+  },
+
+  /** Linear-theory outward velocity at radius R around a spherical region of mean contrast Δ: v = −⅓ H β R Δ (km/s if R in h⁻¹ Mpc, H = 100). */
+  sphericalOutflowVelocity(radius, meanContrast, beta, hubble = 100) {
+    return -hubble * beta * radius * meanContrast / 3;
+  },
+
   /** A distance given in h⁻¹ Mpc (h = H₀ / 100 km/s/Mpc), converted to Mpc for the given H₀. */
   hInverseMegaparsecsToMpc(distanceHInverseMpc, hubbleConstant) {
     return distanceHInverseMpc / (hubbleConstant / 100);
@@ -495,6 +574,10 @@ const PhysicsSelfTests = [
   { name: "Equatorial Cartesian (0, 1, 0) = RA 6h on the equator maps to −z",
     actual: () => PhysicsCore.equatorialCartesianToScene(0, 1, 0)[2],
     expected: -1, relativeTolerance: 1e-12, source: "Same frame as equatorialToScene (VAST catalogs use x = r cos δ cos α, …)" },
+  { name: "Growth rate f at z = 0.08 matches Astropy Ω_m(z)^0.55", actual: () => PhysicsCore.growthRate(0.08),
+    expected: 0.57091575, relativeTolerance: 2e-4, refKey: "cosmology.growth_rate_f_z0p08", source: "Astropy Planck18 Om(z); Linder (2005)" },
+  { name: "Spherical outflow: R = 20 h⁻¹ Mpc, Δ = −0.8, β = 0.5 gives 266.67 km/s", actual: () => PhysicsCore.sphericalOutflowVelocity(20, -0.8, 0.5),
+    expected: 266.6666667, relativeTolerance: 1e-9, source: "Peebles (1980), linear theory: v = −⅓ H f R Δ" },
   { name: "North celestial pole maps to +y", actual: () => PhysicsCore.equatorialToScene(123, 90, 1)[1],
     expected: 1, relativeTolerance: 1e-12, source: "Definition of the scene frame" },
   { name: "RA 6h on the equator maps to −z", actual: () => PhysicsCore.equatorialToScene(90, 0, 1)[2],
@@ -514,6 +597,7 @@ const PhysicsSelfTests = [
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
 
 // ===== Settings and state =====
 
@@ -918,6 +1002,7 @@ function refreshEverything() {
   updateVoidMarkers();     // before rebuildGeometry, which uses the void positions when focused
   if (typeof updateDensityView === "function" && densityState.tierKey !== "off") updateDensityView();
   if (typeof updateVoidCatalogView === "function") updateVoidCatalogView();
+  if (typeof rebuildCutLayers === "function" && cutState.enabled) updateCut();
   rebuildGeometry();
   updateLabelsAndRings();
   updateLegend();
@@ -976,6 +1061,7 @@ function findGalaxyNearScreenPoint(clientX, clientY) {
     const z = galaxyScenePositions[catalogIndex * 3 + 2];
     const w = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (w <= 0) continue;  // behind the camera
+    if (cutState.enabled && Math.abs(cutState.normal.x * x + cutState.normal.y * y + cutState.normal.z * z - cutState.offset) > cutState.thickness / 2) continue;
     const screenX = (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2) * bounds.width + bounds.left;
     const screenY = ((1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2) * bounds.height + bounds.top;
     const distanceSquared = (screenX - clientX) ** 2 + (screenY - clientY) ** 2;
@@ -1261,7 +1347,7 @@ function updateDensityView() {
     ? "The density field uses ΛCDM distances, so it's hidden in Hubble-law mode."
     : "δ = n/n̄ − 1 compares the local number of luminous SDSS galaxies with the average. Blue surfaces enclose regions emptier than the threshold."
       + (viewState.focusVoidIndex >= 0 ? " The slice is coloured by δ: blue emptier, white average, red denser." : "");
-  if (!active) return;
+  if (!active) { refreshClipping(); return; }
   const field = densityTier(densityState.tierKey);
   densityState.surface = new THREE.Mesh(buildVoidSurface(field, densityState.threshold),
     new THREE.MeshLambertMaterial({ color: VOID_SURFACE_COLOR, transparent: true, opacity: 0.3,
@@ -1272,10 +1358,8 @@ function updateDensityView() {
     const marker = voidMarkers[viewState.focusVoidIndex];
     densityState.slice = buildDensitySlice(field, marker);
     scene.add(densityState.slice);
-    // Keep only the part of the surfaces inside the focus slab, so they outline the voids on the slice
-    // instead of hiding it.
-    densityState.surface.material.clippingPlanes = focusSlabClippingPlanes(marker);
   }
+  refreshClipping();
 }
 
 /** Six planes bounding the focus slab: ± the slice's half-thickness along its normal, ± its half-size across. */
@@ -1360,10 +1444,428 @@ function updateVoidCatalogView() {
   const keys = voidCatalogState.catalog === "both" ? ["ours", "published"] : [voidCatalogState.catalog];
   for (const key of keys) {
     const mesh = buildVoidCatalogMesh(key);
-    if (viewState.focusVoidIndex >= 0) mesh.material.clippingPlanes = focusSlabClippingPlanes(voidMarkers[viewState.focusVoidIndex]);
     scene.add(mesh);
     voidCatalogState.meshes.push(mesh);
   }
+  refreshClipping();
+}
+
+// ===== Clipping (section cut and void focus) =====
+
+/**
+ * Sets the clipping planes on every clipped material: the section cut applies to galaxies, voids and surfaces;
+ * the void-focus slab applies to the surfaces and void catalogs (galaxies are filtered instead). Per-material
+ * planes (not renderer-wide ones) keep the cut's drag arrow from being clipped away.
+ */
+function refreshClipping() {
+  const cut = cutState.enabled ? cutState.planes : [];
+  const focus = viewState.focusVoidIndex >= 0 ? focusSlabClippingPlanes(voidMarkers[viewState.focusVoidIndex]) : [];
+  const setPlanes = (material, planes) => {
+    material.clippingPlanes = planes.length ? planes : null;
+    material.needsUpdate = true;
+  };
+  setPlanes(galaxyMaterial, cut);
+  for (const marker of voidMarkers) setPlanes(marker.sphere.material, cut);
+  if (densityState.surface) setPlanes(densityState.surface.material, [...cut, ...focus]);
+  for (const mesh of voidCatalogState.meshes) setPlanes(mesh.material, [...cut, ...focus]);
+}
+
+// ===== Section cut =====
+
+const CUT_TEXTURE_PIXELS = 512;
+const ARROW_GRID = 26;                       // arrows per side across the cut
+const ARROW_REFERENCE_SPEED_KM_S = 400;      // an arrow this fast is one arrow-spacing long
+const WALL_COLOR = [255, 255, 255, 235];
+
+const cutState = {
+  enabled: false,
+  normal: new THREE.Vector3(0, 1, 0),        // scene axes
+  offset: 0,                                 // Mpc along the normal from the Milky Way
+  thickness: 30,                             // Mpc
+  planes: [new THREE.Plane(), new THREE.Plane()],
+  showDensity: true, showArrows: false, relativeArrows: true, showWalls: false, wallRule: "flat",
+  bias: 1.2,
+  planeMesh: null,
+};
+
+const cutHandle = new THREE.Object3D();
+scene.add(cutHandle);
+const cutDragger = new TransformControls(camera, renderer.domElement);
+cutDragger.setSpace("local");
+cutDragger.showX = false;
+cutDragger.showY = false;
+cutDragger.setSize(0.9);
+cutDragger.attach(cutHandle);
+cutDragger.visible = false;
+cutDragger.enabled = false;
+scene.add(cutDragger);
+
+function cutHalfSize() {
+  return Math.max(100, 1.1 * farthestShownDistanceMpc());
+}
+
+/** Two planes keeping |n·p − offset| ≤ thickness/2 (a plane keeps points where n·p + constant ≥ 0). */
+function updateCutPlanes() {
+  const half = cutState.thickness / 2;
+  cutState.planes[0].set(cutState.normal, -cutState.offset + half);
+  cutState.planes[1].set(cutState.normal.clone().negate(), cutState.offset + half);
+}
+
+/** In-plane axes for drawing on the cut: v as close to "up" (north) as possible. */
+function cutAxes() {
+  const normal = cutState.normal;
+  const reference = Math.abs(normal.y) > 0.9 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const axisV = reference.clone().addScaledVector(normal, -reference.dot(normal)).normalize();
+  const axisU = new THREE.Vector3().crossVectors(axisV, normal).normalize();
+  return { axisU, axisV };
+}
+
+function cutCentre() {
+  return cutState.normal.clone().multiplyScalar(cutState.offset);
+}
+
+function placeCutHandle() {
+  // At the point of the cut nearest the camera's target, with its local z along the normal.
+  const target = controls.target.clone();
+  cutHandle.position.copy(target).addScaledVector(cutState.normal, cutState.offset - target.dot(cutState.normal));
+  cutHandle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), cutState.normal);
+}
+
+function showCutValues() {
+  const halfSize = cutHalfSize();
+  const slider = document.getElementById("cut-offset");
+  slider.min = -Math.round(halfSize);
+  slider.max = Math.round(halfSize);
+  slider.value = cutState.offset;
+  document.getElementById("cut-offset-value").textContent = formatDistance(cutState.offset);
+  document.getElementById("cut-thickness-value").textContent = formatDistance(cutState.thickness);
+  document.getElementById("bias-value").textContent = `${cutState.bias.toFixed(2)} (β = ${currentBeta().toFixed(2)})`;
+}
+
+function currentBeta() {
+  return PhysicsCore.growthRate(VOID_PHYSICS.velocity.medianRedshift) / cutState.bias;
+}
+
+/** Applies a change of cut position/orientation: planes, handle, and (unless dragging) the drawn layers. */
+function updateCut({ rebuildLayers = true } = {}) {
+  updateCutPlanes();
+  placeCutHandle();
+  cutDragger.visible = cutDragger.enabled = cutState.enabled;
+  showCutValues();
+  refreshClipping();
+  if (rebuildLayers) rebuildCutLayers();
+}
+
+cutDragger.addEventListener("dragging-changed", (event) => {
+  controls.enabled = !event.value;
+  if (!event.value) rebuildCutLayers();
+});
+cutDragger.addEventListener("objectChange", () => {
+  cutState.offset = cutHandle.position.dot(cutState.normal);
+  updateCutPlanes();
+  showCutValues();
+});
+
+// ----- Velocity field (linear-theory outflow, per unit β) -----
+
+function decodeVelocityField(packed) {
+  const binary = atob(packed.base64);
+  const values = new Int8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) values[index] = (binary.charCodeAt(index) << 24) >> 24;
+  const [nx, ny, nz] = packed.shape;
+  return { values, nx, ny, nz, origin: packed.originHInverseMpc, cell: packed.cellSizeHInverseMpc, step: packed.stepKmPerS };
+}
+const velocityField = decodeVelocityField(VOID_PHYSICS.velocity);
+
+/** Linear-theory velocity (km/s, per unit β) at a scene point, in scene axes; null outside the survey. */
+function velocityAtScenePoint(point) {
+  const field = velocityField;
+  const toHInverse = viewState.hubbleConstant / 100;
+  const equatorial = [point.x * toHInverse, -point.z * toHInverse, point.y * toHInverse];
+  const g = equatorial.map((value, axis) => (value - field.origin[axis]) / field.cell - 0.5);
+  const base = g.map(Math.floor);
+  const sizes = [field.nx, field.ny, field.nz];
+  if (base.some((value, axis) => value < 0 || value >= sizes[axis] - 1)) return null;
+  const sum = [0, 0, 0];
+  for (let corner = 0; corner < 8; corner++) {
+    const offset = [(corner >> 2) & 1, (corner >> 1) & 1, corner & 1];
+    const cellIndex = ((base[0] + offset[0]) * field.ny + base[1] + offset[1]) * field.nz + base[2] + offset[2];
+    if (field.values[cellIndex * 3] === -128) return null;
+    const weight = offset.reduce((product, bit, axis) => product * (bit ? g[axis] - base[axis] : 1 - (g[axis] - base[axis])), 1);
+    for (let component = 0; component < 3; component++) sum[component] += weight * field.values[cellIndex * 3 + component] * field.step;
+  }
+  return new THREE.Vector3(...PhysicsCore.equatorialCartesianToScene(sum[0], sum[1], sum[2]));
+}
+
+// ----- Bubble walls -----
+
+/** The void catalog the walls use: the one shown, or ours when none or both are shown. */
+function wallCatalogKey() {
+  return voidCatalogState.catalog === "published" ? "published" : "ours";
+}
+
+/** Voids of a catalog in scene Mpc, with effective radius and outflow speed, near the cut. */
+function voidsNearCut(catalogKey, reach) {
+  const catalog = VOID_CATALOGS[catalogKey];
+  const outflow = VOID_PHYSICS.outflow[catalogKey].perUnitBeta;
+  const toMpc = 100 / viewState.hubbleConstant;
+  const known = outflow.filter((value) => value !== null && value > 0).sort((a, b) => a - b);
+  const medianOutflow = known[Math.floor(known.length / 2)];
+  const voids = [];
+  for (let index = 0; index < catalog.maximal.radius.length; index++) {
+    const centre = new THREE.Vector3(...PhysicsCore.equatorialCartesianToScene(
+      catalog.maximal.x[index], catalog.maximal.y[index], catalog.maximal.z[index])).multiplyScalar(toMpc);
+    if (Math.abs(centre.dot(cutState.normal) - cutState.offset) > reach) continue;
+    const radius = catalog.maximal.effectiveRadius[index] * toMpc;
+    // Missing or non-positive outflow (void at the survey edge or not expanding): fall back to the typical value.
+    const push = outflow[index] !== null && outflow[index] > 0 ? outflow[index] : medianOutflow;
+    voids.push({ centre, radius, push });
+  }
+  return voids;
+}
+
+/** Which void "wins" a point under the chosen wall rule (smaller score wins). */
+function wallScore(rule, distanceSquared, voidEntry) {
+  if (rule === "flat") return distanceSquared - voidEntry.radius ** 2;            // power distance (Laguerre)
+  if (rule === "soap") return Math.sqrt(distanceSquared) / voidEntry.radius;       // multiplicative weight R
+  return Math.sqrt(distanceSquared) / voidEntry.push;                               // multiplicative weight v_out
+}
+
+// ----- Drawing the cut -----
+
+/** One texture for the cut: δ colours, and white bubble walls where neighbouring pixels belong to different voids. */
+function buildCutTexture(halfSize, axisU, axisV) {
+  const size = CUT_TEXTURE_PIXELS;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d");
+  const image = context.createImageData(size, size);
+  const centre = cutCentre();
+  const point = new THREE.Vector3();
+  const densityActive = cutState.showDensity && densityState.tierKey !== "off" && viewState.distanceModel === "lcdm";
+  const densityField = densityActive ? densityTier(densityState.tierKey) : null;
+  const maskField = densityTier("detailed");     // walls are drawn only inside the SDSS volume the voids came from
+  const labels = new Int32Array(size * size).fill(-1);
+  const walls = cutState.showWalls && viewState.distanceModel === "lcdm";
+  const voids = walls ? voidsNearCut(wallCatalogKey(), 150 * 100 / viewState.hubbleConstant) : [];
+
+  for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
+    point.copy(centre)
+      .addScaledVector(axisU, ((column + 0.5) / size * 2 - 1) * halfSize)
+      .addScaledVector(axisV, (1 - (row + 0.5) / size * 2) * halfSize);
+    const pixel = row * size + column;
+    if (densityField) {
+      const delta = densityContrastAtScenePoint(densityField, point);
+      if (!Number.isNaN(delta)) image.data.set([...sliceColor(delta), 150], pixel * 4);
+    }
+    if (walls && voids.length && !Number.isNaN(densityContrastAtScenePoint(maskField, point))) {
+      let best = Infinity;
+      for (let index = 0; index < voids.length; index++) {
+        const score = wallScore(cutState.wallRule, point.distanceToSquared(voids[index].centre), voids[index]);
+        if (score < best) { best = score; labels[pixel] = index; }
+      }
+    }
+  }
+  if (walls) {
+    for (let row = 1; row < size - 1; row++) for (let column = 1; column < size - 1; column++) {
+      const pixel = row * size + column;
+      const label = labels[pixel];
+      if (label < 0) continue;
+      if ((labels[pixel + 1] >= 0 && labels[pixel + 1] !== label) || (labels[pixel + size] >= 0 && labels[pixel + size] !== label)) {
+        image.data.set(WALL_COLOR, pixel * 4);
+      }
+    }
+  }
+  context.putImageData(image, 0, 0);
+  if (cutState.showArrows && viewState.distanceModel === "lcdm") drawCutArrows(context, size, halfSize, axisU, axisV);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/**
+ * Draws the in-plane part of the linear-theory outflow as arrows on the cut's canvas (WebGL lines are only
+ * one pixel wide). Length: one arrow spacing per ARROW_REFERENCE_SPEED_KM_S; colour yellow → red with speed.
+ */
+function drawCutArrows(context, size, halfSize, axisU, axisV) {
+  const centre = cutCentre();
+  const beta = currentBeta();
+  const spacingPixels = size / ARROW_GRID;
+  const point = new THREE.Vector3();
+  const color = new THREE.Color();
+
+  // First pass: in-plane velocities (km/s) on the arrow grid.
+  const arrows = [];
+  for (let row = 0; row < ARROW_GRID; row++) for (let column = 0; column < ARROW_GRID; column++) {
+    point.copy(centre)
+      .addScaledVector(axisU, ((column + 0.5) / ARROW_GRID * 2 - 1) * halfSize)
+      .addScaledVector(axisV, (1 - (row + 0.5) / ARROW_GRID * 2) * halfSize);
+    const velocity = velocityAtScenePoint(point);
+    if (velocity) arrows.push({ row, column, alongU: velocity.dot(axisU) * beta, alongV: velocity.dot(axisV) * beta });
+  }
+  // Optionally remove the shared drift across the cut, leaving motion relative to the surroundings
+  // (the large-scale "bulk flow" is partly real and partly set by the survey's edges).
+  if (cutState.relativeArrows && arrows.length) {
+    const meanU = arrows.reduce((sum, arrow) => sum + arrow.alongU, 0) / arrows.length;
+    const meanV = arrows.reduce((sum, arrow) => sum + arrow.alongV, 0) / arrows.length;
+    for (const arrow of arrows) { arrow.alongU -= meanU; arrow.alongV -= meanV; }
+    cutState.lastBulkFlow = Math.hypot(meanU, meanV);
+  }
+
+  context.lineWidth = 2.2;
+  context.lineCap = "round";
+  for (const { row, column, alongU, alongV } of arrows) {
+    const speed = Math.hypot(alongU, alongV);
+    if (speed < 1) continue;
+    const startX = (column + 0.5) * spacingPixels;
+    const startY = (row + 0.5) * spacingPixels;
+    const scale = spacingPixels / ARROW_REFERENCE_SPEED_KM_S;
+    const tipX = startX + alongU * scale;
+    const tipY = startY - alongV * scale;          // canvas y runs downward
+    const headLength = Math.min(7, 0.35 * speed * scale);
+    const angle = Math.atan2(tipY - startY, tipX - startX);
+    color.setHSL(0.14 - 0.14 * Math.min(1, speed / ARROW_REFERENCE_SPEED_KM_S), 1, 0.62);
+    context.strokeStyle = `#${color.getHexString()}`;
+    context.beginPath();
+    context.moveTo(startX, startY);
+    context.lineTo(tipX, tipY);
+    context.lineTo(tipX - headLength * Math.cos(angle - 0.5), tipY - headLength * Math.sin(angle - 0.5));
+    context.moveTo(tipX, tipY);
+    context.lineTo(tipX - headLength * Math.cos(angle + 0.5), tipY - headLength * Math.sin(angle + 0.5));
+    context.stroke();
+  }
+}
+
+function rebuildCutLayers() {
+  disposeObject(cutState.planeMesh);
+  cutState.planeMesh = null;
+  describeCut();
+  if (!cutState.enabled) return;
+  const halfSize = cutHalfSize();
+  const { axisU, axisV } = cutAxes();
+  cutState.planeMesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * halfSize, 2 * halfSize),
+    new THREE.MeshBasicMaterial({ map: buildCutTexture(halfSize, axisU, axisV), transparent: true,
+      side: THREE.DoubleSide, depthWrite: false }));
+  cutState.planeMesh.position.copy(cutCentre());
+  cutState.planeMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(axisU, axisV, cutState.normal));
+  scene.add(cutState.planeMesh);
+  describeCut();
+}
+
+function describeCut() {
+  const parts = [];
+  if (cutState.showArrows) parts.push(`Arrows: outflow from the SDSS density field (β = f/b = ${currentBeta().toFixed(2)}); one arrow spacing = ${ARROW_REFERENCE_SPEED_KM_S} km/s, yellow → red with speed. Arrows show the part of the flow lying in the cut${cutState.relativeArrows && cutState.lastBulkFlow !== undefined ? `, minus the cut's average drift of ${Math.round(cutState.lastBulkFlow)} km/s` : ""}.`);
+  if (cutState.showWalls) parts.push(`Walls: ${ { flat: "flat power-diagram walls", soap: "soap-film rule, walls curve around smaller voids", expansion: "expansion-push rule, stronger outflow pushes walls outward" }[cutState.wallRule]}, using ${wallCatalogKey() === "ours" ? "our" : "the published"} voids, inside the SDSS volume only.`);
+  if (viewState.distanceModel !== "lcdm" && (cutState.showArrows || cutState.showWalls)) parts.push("Arrows and walls need ΛCDM distances.");
+  document.getElementById("cut-note").textContent = parts.join(" ");
+}
+
+function setCutOrientation(kind) {
+  if (kind === "view") cutState.normal.copy(controls.target).sub(camera.position).normalize();
+  if (kind === "equator") cutState.normal.set(0, 1, 0);           // celestial equator: normal toward the north pole
+  if (kind === "meridian") cutState.normal.set(0, 0, 1);          // contains RA 0h, 12h and the poles
+  // Keep the cut through the point the camera looks at.
+  cutState.offset = controls.target.dot(cutState.normal);
+  updateCut();
+}
+
+// ----- Foam tests panel -----
+
+const FOAM_SERIES = [
+  { key: "ours", label: "Our voids", color: "#ffb347", dash: [] },
+  { key: "published", label: "Published voids", color: "#6fd3ff", dash: [] },
+  { key: "poisson", label: "Random points", color: "#9aa3b8", dash: [6, 4] },
+  { key: "kelvin", label: "Kelvin (flat)", color: "#c58cff", dash: [2, 3], lattice: true },
+  { key: "weairePhelan", label: "Weaire–Phelan (flat)", color: "#7be08a", dash: [], lattice: true },
+];
+
+function fillFoamTable() {
+  const results = VOID_PHYSICS.foam.results;
+  const rows = [
+    ["Faces per cell", (r) => r.meanFacesPerCell.toFixed(2)],
+    ["Cell volume spread", (r) => r.cellVolumeSpread.toFixed(2)],
+    ["Wall angles: rms off 120°", (r) => `${r.dihedralRmsFrom120.toFixed(1)}°`],
+    ["Edge angles: rms off 109.47°", (r) => `${r.vertexRmsFrom109.toFixed(1)}°`],
+    ["Cells measured", (r) => r.cells.toLocaleString()],
+  ];
+  const table = document.getElementById("foam-table");
+  table.innerHTML = "";
+  const header = table.insertRow();
+  for (const text of ["", ...FOAM_SERIES.map((series) => series.label)]) {
+    const cell = document.createElement("th");
+    cell.textContent = text;
+    header.appendChild(cell);
+  }
+  for (const [label, format] of rows) {
+    const row = table.insertRow();
+    row.insertCell().textContent = label;
+    for (const series of FOAM_SERIES) row.insertCell().textContent = format(results[series.key]);
+  }
+  const ours = results.ours;
+  document.getElementById("foam-summary").textContent =
+    `Result: the void network is only slightly more foam-like than random points. Its wall angles spread ${ours.dihedralRmsFrom120.toFixed(0)}° around 120° `
+    + `(random ${results.poisson.dihedralRmsFrom120.toFixed(0)}°, Weaire–Phelan ${results.weairePhelan.dihedralRmsFrom120.toFixed(0)}°), its cells have `
+    + `${ours.meanFacesPerCell.toFixed(1)} faces (random ${results.poisson.meanFacesPerCell.toFixed(1)}, Weaire–Phelan 13.5) and their volumes vary by `
+    + `${Math.round(ours.cellVolumeSpread * 100)}% (random ${Math.round(results.poisson.cellVolumeSpread * 100)}%, Weaire–Phelan ${Math.round(results.weairePhelan.cellVolumeSpread * 100)}%). `
+    + `Voids are more evenly sized than random cells, but nowhere near the equal-cell packing of a relaxed foam. `
+    + `Void volume fraction (sum of effective spheres / survey volume): ${Math.round(ours.voidVolumeFraction * 100)}%.`;
+}
+
+function drawFoamChart(canvasId, histogramKey, bins, plateauAngle) {
+  const canvas = document.getElementById(canvasId);
+  const context = canvas.getContext("2d");
+  const width = canvas.width, height = canvas.height, margin = 30;
+  context.clearRect(0, 0, width, height);
+  const results = VOID_PHYSICS.foam.results;
+  // Scale to the broad distributions (voids, random); the lattices' few exact angles are tall spikes,
+  // cut off at the top.
+  const broad = FOAM_SERIES.filter((series) => !series.lattice);
+  const peak = 1.15 * Math.max(...broad.map((series) => Math.max(...results[series.key][histogramKey])));
+  context.save();
+  context.beginPath();
+  context.rect(0, 0, width, height - margin + 1);
+  context.clip();
+  const xOf = (angle) => margin + (angle - bins[0]) / (bins[bins.length - 1] - bins[0]) * (width - 2 * margin);
+  const yOf = (value) => height - margin - value / peak * (height - 2 * margin);
+  context.strokeStyle = "rgba(154,163,184,0.5)";
+  context.fillStyle = "#9aa3b8";
+  context.font = "20px system-ui";
+  context.beginPath(); context.moveTo(margin, height - margin); context.lineTo(width - margin, height - margin); context.stroke();
+  for (let angle = 60; angle <= 180; angle += 30) context.fillText(`${angle}°`, xOf(angle) - 18, height - 6);
+  context.strokeStyle = "#ffcf7a";
+  context.setLineDash([4, 4]);
+  context.beginPath(); context.moveTo(xOf(plateauAngle), margin / 2); context.lineTo(xOf(plateauAngle), height - margin); context.stroke();
+  for (const series of FOAM_SERIES) {
+    const values = results[series.key][histogramKey];
+    context.strokeStyle = series.color;
+    context.lineWidth = 2.5;
+    context.setLineDash(series.dash);
+    context.beginPath();
+    values.forEach((value, index) => {
+      const angle = (bins[index] + bins[index + 1]) / 2;
+      if (index === 0) context.moveTo(xOf(angle), yOf(value)); else context.lineTo(xOf(angle), yOf(value));
+    });
+    context.stroke();
+  }
+  context.restore();
+  context.setLineDash([]);
+  context.lineWidth = 1;
+}
+
+function showFoamPanel() {
+  fillFoamTable();
+  const legend = document.getElementById("foam-legend");
+  legend.innerHTML = "";
+  for (const series of FOAM_SERIES) {
+    const item = document.createElement("span");
+    item.style.color = series.color;
+    item.style.marginRight = "10px";
+    item.textContent = `— ${series.label}`;
+    legend.appendChild(item);
+  }
+  legend.append("(dashed gold line: Plateau's angle; lattice spikes are cut off at the top)");
+  drawFoamChart("foam-dihedral-chart", "dihedralHistogram", VOID_PHYSICS.foam.bins.dihedral, VOID_PHYSICS.foam.plateau.dihedral);
+  drawFoamChart("foam-vertex-chart", "vertexHistogram", VOID_PHYSICS.foam.bins.vertex, VOID_PHYSICS.foam.plateau.vertex);
 }
 
 // ===== Camera views =====
@@ -1466,9 +1968,42 @@ document.getElementById("show-published-voids").addEventListener("change", (even
   updateVoidMarkers();
 });
 document.getElementById("focus-bootes").addEventListener("click", () => toggleVoidFocus(0));
-connectSegmented("void-catalog", "catalog", (catalog) => { voidCatalogState.catalog = catalog; updateVoidCatalogView(); });
+connectSegmented("void-catalog", "catalog", (catalog) => {
+  voidCatalogState.catalog = catalog;
+  updateVoidCatalogView();
+  if (cutState.enabled && cutState.showWalls) rebuildCutLayers();
+});
+document.getElementById("cut-enabled").addEventListener("change", (event) => {
+  cutState.enabled = event.target.checked;
+  if (cutState.enabled && cutState.offset === 0) cutState.offset = controls.target.dot(cutState.normal);
+  updateCut();
+});
+document.querySelectorAll("[data-cut-orientation]").forEach((button) => button.addEventListener("click", () => {
+  if (!cutState.enabled) { cutState.enabled = true; document.getElementById("cut-enabled").checked = true; }
+  setCutOrientation(button.dataset.cutOrientation);
+}));
+document.getElementById("cut-offset").addEventListener("input", (event) => {
+  cutState.offset = Number(event.target.value);
+  updateCut({ rebuildLayers: false });
+});
+document.getElementById("cut-offset").addEventListener("change", () => rebuildCutLayers());
+document.getElementById("cut-thickness").addEventListener("input", (event) => {
+  cutState.thickness = Number(event.target.value);
+  updateCut({ rebuildLayers: false });
+});
+for (const [id, key] of [["cut-density", "showDensity"], ["cut-arrows", "showArrows"], ["cut-relative", "relativeArrows"], ["cut-walls", "showWalls"]]) {
+  document.getElementById(id).addEventListener("change", (event) => { cutState[key] = event.target.checked; rebuildCutLayers(); });
+}
+connectSegmented("wall-rule", "rule", (rule) => { cutState.wallRule = rule; if (cutState.showWalls) rebuildCutLayers(); });
+document.getElementById("bias-slider").addEventListener("input", (event) => { cutState.bias = Number(event.target.value); showCutValues(); });
+document.getElementById("bias-slider").addEventListener("change", () => rebuildCutLayers());
+document.getElementById("foam-panel").addEventListener("toggle", (event) => { if (event.target.open) showFoamPanel(); });
 connectSegmented("void-shape", "shape", (shape) => { voidCatalogState.shape = shape; updateVoidCatalogView(); });
-connectSegmented("density-tier", "tier", (tierKey) => { densityState.tierKey = tierKey; updateDensityView(); });
+connectSegmented("density-tier", "tier", (tierKey) => {
+  densityState.tierKey = tierKey;
+  updateDensityView();
+  if (cutState.enabled) rebuildCutLayers();
+});
 function showThreshold() {
   document.getElementById("threshold-value").textContent = densityState.threshold.toFixed(2);
 }
@@ -1482,6 +2017,7 @@ document.getElementById("threshold-slider").addEventListener("input", (event) =>
   showThreshold();
 });
 showThreshold();
+showCutValues();
 document.getElementById("show-galaxies").addEventListener("change", (event) => { galaxyPoints.visible = event.target.checked; });
 document.getElementById("size-slider").addEventListener("input", (event) => {
   viewState.pointSize = Number(event.target.value);
