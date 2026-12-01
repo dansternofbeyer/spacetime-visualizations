@@ -27,6 +27,8 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   panel (Plateau's laws, Kelvin, Weaire–Phelan). Finding so far: the void network is only
   slightly more foam-like than random points. 21 physics self-tests pass.
   Void finding runs in Python build scripts; the page loads results.
+  **Next (owner, 2026-11-30):** clean up the galaxy map's interface before pushing (the void commits are local only,
+  not on GitHub yet); then add other ways to navigate the space to explore void geometry.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
 - `gravitational-redshift.html` (added 2026-11-16): working prototype. Radial light from A to B around a 12 km
   star or, above Buchdahl's limit (~3.6 M☉), a black hole. Views: warped cube grid and Flamm's paraboloid. All 16 physics self-tests pass.
