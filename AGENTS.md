@@ -53,7 +53,26 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   the camera as JSON in a .txt; "Load settings…" applies one. **To set the page's starting state from a file the
   owner drops into a chat, paste its JSON into `INITIAL_SETTINGS` in `galaxy-map.html`** (null = built-in defaults).
   Round trip checked: export → reload → load → export gives zero differences.
-  23 physics self-tests pass.
+  **The owner's own settings file (2026-12-05) is now `INITIAL_SETTINGS`:** published Boötes (#13), margin 30, flat
+  crystal, colour by mass, cosmic clock reference, Kirshner sphere on, catalog spheres off, δ tier detailed at −0.70.
+  Owner's observation: the δ = −0.7 surface and Kirshner's sphere fit Boötes better than the sphere crystals.
+  Checked: in the region, 96% of δ < −0.7 voxels lie inside Kirshner's sphere; the density minimum is ~43 Mpc from
+  the catalog sphere's centre.
+  **Other void definitions (2026-12-05, owner chose all five brainstormed ideas):** "What counts as a void" in the
+  Explorer: Spheres + wall rule (the exact crystals above) or five experimental, voxel-based definitions on a box
+  around the region, padded by 30 Mpc so cells cut by the edge find their real floors and neighbours (≤ 320k voxels,
+  ~0.1–0.2 s each): density ridges (watershed of δ, basins joined across ridges below δ = −0.8, VIDE's 0.2 n̄ rule,
+  slider); potential hills (catchments of Φ, persistence merging, slider, default 0%); flow sources (upstream tracing of
+  v voxel to voxel, merged by persistence on Φ); clock-rate contours (isosurfaces of dτ/dt, best seen in a thin cut
+  with the local reference); pressure bubbles (crystal-growth Voronoi diagram: maximal spheres grow at speed ∝ outflow,
+  optionally × 1/(2 + δ), and can't pass through each other). Hills and sources follow the clock-reference choice
+  (local removes the tilt and drift). The pure algorithms are in `VoidGrid` inside the physics core (self-tested);
+  walls come from `buildLabelledSurface` (split out of `buildFoam`, plus Laplacian smoothing); the "Boötes cell" is the
+  one holding most of the maximal sphere. "Compare all definitions" tabulates R_eff, neighbours, share of the δ <
+  threshold region held, overlap (Jaccard) with it and with Kirshner's sphere. Boötes (published #13, margin 30,
+  local): ridges hold 99% of the δ < −0.7 region (R_eff 36.9 h⁻¹ Mpc, 52% overlap with Kirshner); flow sources 100%
+  (58%); sphere crystal 37% (29%). Corner clocks work for the cell definitions; galaxy snapping only for spheres.
+  31 physics self-tests pass.
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.

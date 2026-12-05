@@ -94,6 +94,7 @@
   .foam-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 6px 0; }
   .foam-table th, .foam-table td { padding: 2px 3px; text-align: right; border-bottom: 1px solid var(--panel-border); }
   .foam-table th:first-child, .foam-table td:first-child { text-align: left; }
+  .foam-table td.table-note { text-align: left; color: var(--muted, #9aa6c0); font-size: 11px; padding-top: 4px; }
   .foam-chart { width: 100%; height: 130px; display: block; margin: 4px 0 8px; }
   .experimental { color: var(--warning); font-size: 11.5px; }
   .selftest-panel { position: fixed; bottom: 30px; right: 12px; max-width: min(720px, calc(100% - 24px)); max-height: 40%;
@@ -174,13 +175,31 @@
       <label>Galaxies within the maximal sphere + <span class="value" id="void-margin-value"></span>
         <input type="range" id="void-margin" min="10" max="100" step="5" value="50"></label>
       <label><input type="checkbox" id="void-show-maximal" checked> Show the selected void's maximal sphere (orange wireframe)</label>
+      <p class="note" style="margin-bottom:2px">What counts as a void (all but the first are experimental):</p>
+      <div class="segmented row" id="void-definition">
+        <button data-definition="spheres" class="active">Spheres + wall rule</button>
+        <button data-definition="ridges">Density ridges</button>
+        <button data-definition="hills">Potential hills</button>
+        <button data-definition="sources">Flow sources</button>
+        <button data-definition="contours">Clock-rate contours</button>
+        <button data-definition="pressure">Pressure bubbles</button>
+      </div>
+      <label id="definition-link-row">Join density basins across ridges below δ = <span class="value" id="definition-link-value"></span>
+        (VIDE uses −0.8, i.e. 0.2 n̄)
+        <input type="range" id="definition-link" min="-0.95" max="-0.5" step="0.05" value="-0.8"></label>
+      <label id="definition-merge-row">Merge basins whose dividing ridge is within <span class="value" id="definition-merge-value"></span>
+        of the region's spread above the shallower floor
+        <input type="range" id="definition-merge" min="0" max="30" step="1" value="0"></label>
+      <label id="definition-medium-row"><input type="checkbox" id="definition-medium" checked> Galaxies slow the bubbles (speed ∝ 1/(2 + δ))</label>
+      <div class="row"><button class="small" id="definition-compare">Compare all definitions for this void</button></div>
+      <table class="foam-table" id="definition-table"></table>
       <p class="note" style="margin-bottom:2px">Bubble walls around it:</p>
       <div class="segmented row" id="void-wall-mode">
         <button data-void-walls="off">Off</button>
         <button data-void-walls="crystal" class="active">Its crystal (own cell)</button>
         <button data-void-walls="region">All walls nearby</button>
       </div>
-      <label><input type="checkbox" id="void-snap" checked> Put the crystal's corners on the nearest real galaxies</label>
+      <label id="void-snap-row"><input type="checkbox" id="void-snap" checked> Put the crystal's corners on the nearest real galaxies</label>
       <label><input type="checkbox" id="void-clocks" checked> Proper clocks at the crystal's corners and centre</label>
       <div class="segmented row" id="clock-reference">
         <button data-clock-reference="local" class="active">Local: region's tilt removed</button>
@@ -652,6 +671,265 @@ const PhysicsCore = {
   },
 };
 
+// ----- Grid algorithms for defining voids on a box of voxels (pure; used by the Void Explorer) -----
+// A grid is described by dims = [n0, n1, n2] with voxel index (i * n1 + j) * n2 + k, and inside[index] = 1
+// for voxels that take part (in the region and the survey). Labels are integers; −1 means "no void".
+
+const VoidGrid = {
+  /** The 26 neighbours of a voxel as steps (di, dj, dk) and their lengths in voxels. */
+  neighbourSteps() {
+    const steps = [];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) {
+      if (di || dj || dk) steps.push({ di, dj, dk, length: Math.hypot(di, dj, dk) });
+    }
+    return steps;
+  },
+
+  /** Calls visit(neighbourIndex, step) for each of the voxel's 26 neighbours that lies inside. */
+  forEachNeighbour(dims, inside, i, j, k, steps, visit) {
+    const [n0, n1, n2] = dims;
+    for (const step of steps) {
+      const ni = i + step.di, nj = j + step.dj, nk = k + step.dk;
+      if (ni < 0 || nj < 0 || nk < 0 || ni >= n0 || nj >= n1 || nk >= n2) continue;
+      const neighbour = (ni * n1 + nj) * n2 + nk;
+      if (inside[neighbour]) visit(neighbour, step);
+    }
+  },
+
+  /** Each voxel points to its steepest-downhill neighbour (−1 at a local minimum): the start of a watershed. */
+  steepestDescentPointers(dims, inside, values) {
+    const [n0, n1, n2] = dims;
+    const steps = VoidGrid.neighbourSteps();
+    const next = new Int32Array(n0 * n1 * n2).fill(-1);
+    for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) {
+      const voxel = (i * n1 + j) * n2 + k;
+      if (!inside[voxel]) continue;
+      let steepest = 0;
+      VoidGrid.forEachNeighbour(dims, inside, i, j, k, steps, (neighbour, step) => {
+        const slope = (values[neighbour] - values[voxel]) / step.length;
+        if (slope < steepest) { steepest = slope; next[voxel] = neighbour; }
+      });
+    }
+    return next;
+  },
+
+  /**
+   * Each voxel points to the neighbour lying most nearly upstream (against the vector field), or −1 where the
+   * field is zero or no neighbour is within ~60° of upstream. vectors holds (x, y, z) per voxel along the grid axes.
+   */
+  upstreamPointers(dims, inside, vectors, minimumAlignment = 0.5) {
+    const [n0, n1, n2] = dims;
+    const steps = VoidGrid.neighbourSteps();
+    const next = new Int32Array(n0 * n1 * n2).fill(-1);
+    for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) {
+      const voxel = (i * n1 + j) * n2 + k;
+      if (!inside[voxel]) continue;
+      const vx = vectors[voxel * 3], vy = vectors[voxel * 3 + 1], vz = vectors[voxel * 3 + 2];
+      const speed = Math.hypot(vx, vy, vz);
+      if (!(speed > 0)) continue;
+      let best = minimumAlignment;
+      VoidGrid.forEachNeighbour(dims, inside, i, j, k, steps, (neighbour, step) => {
+        const alignment = -(vx * step.di + vy * step.dj + vz * step.dk) / (speed * step.length);
+        if (alignment > best) { best = alignment; next[voxel] = neighbour; }
+      });
+    }
+    return next;
+  },
+
+  /**
+   * Follows pointers to where they end and labels each voxel with that end voxel's index. A loop (two voxels
+   * pointing at each other where flows meet) counts as one end, labelled by the voxel where it was found.
+   */
+  followPointers(next, inside) {
+    const roots = new Int32Array(next.length).fill(-1);
+    const onPath = new Uint8Array(next.length);
+    for (let start = 0; start < next.length; start++) {
+      if (!inside[start] || roots[start] >= 0) continue;
+      const path = [];
+      let voxel = start, root;
+      while (true) {
+        if (roots[voxel] >= 0) { root = roots[voxel]; break; }
+        if (onPath[voxel]) { root = voxel; break; }        // a loop
+        onPath[voxel] = 1;
+        path.push(voxel);
+        if (next[voxel] < 0) { root = voxel; break; }
+        voxel = next[voxel];
+      }
+      for (const member of path) { roots[member] = root; onPath[member] = 0; }
+    }
+    return roots;
+  },
+
+  /**
+   * Topological persistence merging: neighbouring basins are joined, lowest ridge first, when the ridge between
+   * them rises no more than `persistence` above the shallower basin's floor, or when the ridge itself lies below
+   * `ridgeCeiling` (the ZOBOV/VIDE rule: join zones across ridges emptier than 0.2 n̄). values: low = deep.
+   * Returns { labels, basins }, each basin labelled by its deepest member basin's label.
+   */
+  mergeShallowBasins(dims, inside, labels, values, persistence, ridgeCeiling = -Infinity) {
+    const [n0, n1, n2] = dims;
+    const floors = new Map();
+    for (let voxel = 0; voxel < labels.length; voxel++) {
+      const label = labels[voxel];
+      if (!inside[voxel] || label < 0) continue;
+      const floor = floors.get(label);
+      if (floor === undefined || values[voxel] < floor) floors.set(label, values[voxel]);
+    }
+    // The ridge (saddle) between two basins: the lowest "higher end" of any neighbouring pair across them.
+    const ridges = new Map();
+    const KEY_SCALE = 8388608;    // 2^23: labels are voxel or catalog indices, far below this
+    const forwardSteps = VoidGrid.neighbourSteps().filter((step) => step.di * 9 + step.dj * 3 + step.dk > 0);
+    for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) {
+      const voxel = (i * n1 + j) * n2 + k;
+      const label = labels[voxel];
+      if (!inside[voxel] || label < 0) continue;
+      VoidGrid.forEachNeighbour(dims, inside, i, j, k, forwardSteps, (neighbour) => {
+        const other = labels[neighbour];
+        if (other < 0 || other === label) return;
+        const key = Math.min(label, other) * KEY_SCALE + Math.max(label, other);
+        const height = Math.max(values[voxel], values[neighbour]);
+        const known = ridges.get(key);
+        if (known === undefined || height < known) ridges.set(key, height);
+      });
+    }
+    const parent = new Map([...floors.keys()].map((label) => [label, label]));
+    const find = (label) => {
+      while (parent.get(label) !== label) {
+        parent.set(label, parent.get(parent.get(label)));
+        label = parent.get(label);
+      }
+      return label;
+    };
+    const sortedRidges = [...ridges].sort((a, b) => a[1] - b[1]);
+    for (const [key, height] of sortedRidges) {
+      const rootA = find(Math.floor(key / KEY_SCALE)), rootB = find(key % KEY_SCALE);
+      if (rootA === rootB) continue;
+      const [deep, shallow] = floors.get(rootA) <= floors.get(rootB) ? [rootA, rootB] : [rootB, rootA];
+      if (height - floors.get(shallow) <= persistence || height < ridgeCeiling) parent.set(shallow, deep);
+    }
+    const merged = new Int32Array(labels.length).fill(-1);
+    const basins = new Set();
+    for (let voxel = 0; voxel < labels.length; voxel++) {
+      if (!inside[voxel] || labels[voxel] < 0) continue;
+      merged[voxel] = find(labels[voxel]);
+      basins.add(merged[voxel]);
+    }
+    return { labels: merged, basins: basins.size };
+  },
+
+  /**
+   * Bubbles growing from seed voxels, each at its own speed (times the medium's speed factor, if given), that
+   * stop where they meet: a voxel belongs to whichever bubble reaches it first, and a bubble can only grow through
+   * voxels it already holds. This is the "crystal growth Voronoi diagram" (Kobayashi & Sugihara 2002), computed
+   * with Dijkstra's algorithm on the 26-neighbour grid. seeds: label per voxel (−1 = not a seed).
+   */
+  growBubbles(dims, inside, seeds, speedOfLabel, medium = null) {
+    const [n0, n1, n2] = dims;
+    const total = n0 * n1 * n2;
+    const steps = VoidGrid.neighbourSteps();
+    const arrival = new Float64Array(total).fill(Infinity);
+    const labels = new Int32Array(total).fill(-1);
+    // Binary min-heap of (time, voxel, label).
+    const heapTime = [], heapVoxel = [], heapLabel = [];
+    const swap = (a, b) => {
+      [heapTime[a], heapTime[b]] = [heapTime[b], heapTime[a]];
+      [heapVoxel[a], heapVoxel[b]] = [heapVoxel[b], heapVoxel[a]];
+      [heapLabel[a], heapLabel[b]] = [heapLabel[b], heapLabel[a]];
+    };
+    const push = (time, voxel, label) => {
+      heapTime.push(time); heapVoxel.push(voxel); heapLabel.push(label);
+      let child = heapTime.length - 1;
+      while (child > 0) {
+        const up = (child - 1) >> 1;
+        if (heapTime[up] <= heapTime[child]) break;
+        swap(up, child);
+        child = up;
+      }
+    };
+    const pop = () => {
+      const top = [heapTime[0], heapVoxel[0], heapLabel[0]];
+      const last = heapTime.length - 1;
+      swap(0, last);
+      heapTime.pop(); heapVoxel.pop(); heapLabel.pop();
+      let node = 0;
+      while (true) {
+        const left = 2 * node + 1, right = left + 1;
+        let smallest = node;
+        if (left < heapTime.length && heapTime[left] < heapTime[smallest]) smallest = left;
+        if (right < heapTime.length && heapTime[right] < heapTime[smallest]) smallest = right;
+        if (smallest === node) break;
+        swap(node, smallest);
+        node = smallest;
+      }
+      return top;
+    };
+    for (let voxel = 0; voxel < total; voxel++) {
+      if (inside[voxel] && seeds[voxel] >= 0) { arrival[voxel] = 0; push(0, voxel, seeds[voxel]); }
+    }
+    while (heapTime.length) {
+      const [time, voxel, label] = pop();
+      if (labels[voxel] >= 0) continue;
+      labels[voxel] = label;
+      const speed = speedOfLabel(label);
+      const k = voxel % n2, j = ((voxel - k) / n2) % n1, i = (voxel - k - j * n2) / (n1 * n2);
+      VoidGrid.forEachNeighbour(dims, inside, i, j, k, steps, (neighbour, step) => {
+        if (labels[neighbour] >= 0) return;
+        const factor = medium ? (medium[voxel] + medium[neighbour]) / 2 : 1;
+        const reached = time + step.length / (speed * factor);
+        if (reached < arrival[neighbour]) { arrival[neighbour] = reached; push(reached, neighbour, label); }
+      });
+    }
+    return { labels, arrival };
+  },
+
+  /** Number of distinct labels ≥ 0. */
+  countLabels(labels) {
+    const seen = new Set();
+    for (const label of labels) if (label >= 0) seen.add(label);
+    return seen.size;
+  },
+
+  /** How many voxels carry the given label. */
+  countVoxelsWithLabel(labels, label) {
+    let count = 0;
+    for (const value of labels) if (value === label) count++;
+    return count;
+  },
+};
+
+// Small test grids for the self-tests: a line of voxels along the k axis.
+const VoidGridTestLine = {
+  inside: (length) => new Uint8Array(length).fill(1),
+  // Two wells: the deeper at index 6 (value 0), the shallower at index 1 (value 1); the ridge between is 5.
+  twoWells: [3, 1, 2, 4, 5, 4, 0, 2, 3],
+  watershed(values) {
+    const dims = [1, 1, values.length];
+    const inside = VoidGridTestLine.inside(values.length);
+    return VoidGrid.followPointers(VoidGrid.steepestDescentPointers(dims, inside, values), inside);
+  },
+  merged(persistence, ridgeCeiling = -Infinity) {
+    const values = VoidGridTestLine.twoWells;
+    const dims = [1, 1, values.length];
+    return VoidGrid.mergeShallowBasins(dims, VoidGridTestLine.inside(values.length), VoidGridTestLine.watershed(values), values, persistence, ridgeCeiling).basins;
+  },
+  // Flow pointing away from index 5 on an 11-voxel line: everything traces back to one source.
+  flowSources() {
+    const length = 11;
+    const vectors = new Float64Array(length * 3);
+    for (let k = 0; k < length; k++) vectors[k * 3 + 2] = Math.sign(k - 5);
+    const inside = VoidGridTestLine.inside(length);
+    return VoidGrid.followPointers(VoidGrid.upstreamPointers([1, 1, length], inside, vectors), inside);
+  },
+  // Bubbles: seed A (label 0) at one end, seed B (label 1) elsewhere, speeds given.
+  grow(length, seedB, speedA, speedB) {
+    const seeds = new Int32Array(length).fill(-1);
+    seeds[0] = 0;
+    seeds[seedB] = 1;
+    const { labels } = VoidGrid.growBubbles([1, 1, length], VoidGridTestLine.inside(length), seeds, (label) => (label === 0 ? speedA : speedB));
+    return VoidGrid.countVoxelsWithLabel(labels, 0);
+  },
+};
+
 const PhysicsSelfTests = [
   { name: "Planck 2018 Ω_m matches Astropy", actual: () => Planck2018.matterDensity,
     expected: 0.30966, relativeTolerance: 1e-9, refKey: "cosmology.matter_density_om0", source: "Astropy Planck18" },
@@ -702,6 +980,22 @@ const PhysicsSelfTests = [
     expected: 1, relativeTolerance: 1e-12, source: "Definition of the scene frame" },
   { name: "RA 6h on the equator maps to −z", actual: () => PhysicsCore.equatorialToScene(90, 0, 1)[2],
     expected: -1, relativeTolerance: 1e-12, source: "Definition of the scene frame" },
+  { name: "Watershed: a line with two density wells has two basins", actual: () => VoidGrid.countLabels(VoidGridTestLine.watershed(VoidGridTestLine.twoWells)),
+    expected: 2, relativeTolerance: 0, source: "Steepest-descent watershed (as in ZOBOV, Neyrinck 2008)" },
+  { name: "Persistence: a ridge 4 above the shallow well survives a threshold of 3", actual: () => VoidGridTestLine.merged(3),
+    expected: 2, relativeTolerance: 0, source: "Topological persistence merging" },
+  { name: "Persistence: …and merges at a threshold of 4", actual: () => VoidGridTestLine.merged(4),
+    expected: 1, relativeTolerance: 0, source: "Topological persistence merging" },
+  { name: "Ridge ceiling: wells joined across a ridge of 5 when the ceiling is 5.5", actual: () => VoidGridTestLine.merged(-Infinity, 5.5),
+    expected: 1, relativeTolerance: 0, source: "ZOBOV/VIDE zone joining (Neyrinck 2008; Sutter et al. 2015)" },
+  { name: "Ridge ceiling: …but not when the ceiling is 4.5", actual: () => VoidGridTestLine.merged(-Infinity, 4.5),
+    expected: 2, relativeTolerance: 0, source: "ZOBOV/VIDE zone joining" },
+  { name: "Flow sources: an outflow from one point traces back to one source", actual: () => VoidGrid.countLabels(VoidGridTestLine.flowSources()),
+    expected: 1, relativeTolerance: 0, source: "Upstream tracing of a vector field" },
+  { name: "Bubbles: speeds 2 : 1 from the ends of 32 voxels meet after 21 voxels", actual: () => VoidGridTestLine.grow(32, 31, 2, 1),
+    expected: 21, relativeTolerance: 0, source: "Multiplicatively weighted growth: x/2 = 31 − x at x = 20.7" },
+  { name: "Bubbles can't pass through each other (fast bubble stopped by a slow one)", actual: () => VoidGridTestLine.grow(31, 10, 10, 1),
+    expected: 10, relativeTolerance: 0, source: "Crystal growth Voronoi diagram (Kobayashi & Sugihara 2002)" },
 ];
 // ===== PHYSICS CORE END =====
 </script>
@@ -1915,7 +2209,7 @@ function buildFoam(box, { voids, includePoint, crystalLabel = -1, crystalOnly = 
     }
   }
 
-  // One vertex per cube where two or more voids meet: the average of the crossings on its edges.
+  // Along each grid edge between voids a and b, the wall is where the two scores are equal.
   const voidByIndex = new Map(voids.map((entry) => [entry.index, entry]));
   const crossing = (i0, j0, k0, i1, j1, k1, labelA, labelB, target) => {
     const a = voidByIndex.get(labelA), b = voidByIndex.get(labelB);
@@ -1926,6 +2220,27 @@ function buildFoam(box, { voids, includePoint, crystalLabel = -1, crystalOnly = 
     const fraction = differenceAtP === differenceAtQ ? 0.5 : Math.min(1, Math.max(0, differenceAtP / (differenceAtP - differenceAtQ)));
     return target.copy(p).lerp(q, fraction);
   };
+  return buildLabelledSurface(box, labels, { crossing, crystalLabel, crystalOnly, clippingPlanes });
+}
+
+/**
+ * Smooth walls between labelled voxels ("surface nets" with one label per cell): one vertex per grid cube where
+ * two or more labels meet (the average of the crossings on its edges; by default the edge midpoints), one quad for
+ * every grid edge whose ends carry different labels. Labels < 0 belong to no cell.
+ * options: crossing(i0, j0, k0, i1, j1, k1, labelA, labelB, target), crystalLabel, crystalOnly, clippingPlanes,
+ * smoothingPasses (Laplacian relaxation of the vertices, for walls that come from voxels).
+ * Returns { mesh, corners } — corners: points where four or more cells meet on the crystalLabel's cell.
+ */
+function buildLabelledSurface(box, labels, { crossing = null, crystalLabel = -1, crystalOnly = false, clippingPlanes = null, smoothingPasses = 0 } = {}) {
+  const [axisA, axisB, axisC] = box.axes;
+  const [n0, n1, n2] = box.counts;
+  const voxel = box.voxel;
+  const positionOf = (i, j, k, target) => target.copy(box.origin)
+    .addScaledVector(axisA, i * voxel).addScaledVector(axisB, j * voxel).addScaledVector(axisC, k * voxel);
+  const indexOf = (i, j, k) => (i * n1 + j) * n2 + k;
+  const otherEnd = new THREE.Vector3();
+  const crossingAt = crossing || ((i0, j0, k0, i1, j1, k1, labelA, labelB, target) =>
+    positionOf(i0, j0, k0, target).lerp(positionOf(i1, j1, k1, otherEnd), 0.5));
   const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const cornerOffset = (corner) => [(corner >> 2) & 1, (corner >> 1) & 1, corner & 1];
   const cubeVertex = new Int32Array((n0 - 1) * (n1 - 1) * (n2 - 1)).fill(-1);
@@ -1956,7 +2271,7 @@ function buildFoam(box, { voids, includePoint, crystalLabel = -1, crystalOnly = 
       if (labelA < 0 || labelB < 0 || labelA === labelB) continue;
       const [ai, aj, ak] = cornerOffset(a);
       const [bi, bj, bk] = cornerOffset(b);
-      sum.add(crossing(i + ai, j + aj, k + ak, i + bi, j + bj, k + bk, labelA, labelB, crossingPoint));
+      sum.add(crossingAt(i + ai, j + aj, k + ak, i + bi, j + bj, k + bk, labelA, labelB, crossingPoint));
       count++;
       // In crystal mode, tint each wall by the neighbour across it.
       if (wallLabelA < 0 || labelA === crystalLabel || labelB === crystalLabel) {
@@ -2001,6 +2316,7 @@ function buildFoam(box, { voids, includePoint, crystalLabel = -1, crystalOnly = 
     }
   }
   if (!indices.length) return { mesh: null, corners: [] };
+  if (smoothingPasses) relaxVertices(positions, indices, smoothingPasses);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
@@ -2027,6 +2343,27 @@ function buildFoam(box, { voids, includePoint, crystalLabel = -1, crystalOnly = 
     else corners.push({ sum: candidate.clone(), count: 1, position: candidate.clone() });
   }
   return { mesh, corners: corners.map((corner) => corner.position) };
+}
+
+/** Laplacian smoothing: each vertex moves halfway to the average of its mesh neighbours, a few times. */
+function relaxVertices(positions, indices, passes) {
+  const count = positions.length / 3;
+  const neighbours = Array.from({ length: count }, () => new Set());
+  for (let triangle = 0; triangle < indices.length; triangle += 3) {
+    const [a, b, c] = [indices[triangle], indices[triangle + 1], indices[triangle + 2]];
+    neighbours[a].add(b).add(c); neighbours[b].add(a).add(c); neighbours[c].add(a).add(b);
+  }
+  for (let pass = 0; pass < passes; pass++) {
+    const previous = positions.slice();
+    for (let vertex = 0; vertex < count; vertex++) {
+      if (!neighbours[vertex].size) continue;
+      for (let axis = 0; axis < 3; axis++) {
+        let sum = 0;
+        for (const neighbour of neighbours[vertex]) sum += previous[neighbour * 3 + axis];
+        positions[vertex * 3 + axis] = 0.5 * previous[vertex * 3 + axis] + 0.5 * sum / neighbours[vertex].size;
+      }
+    }
+  }
 }
 
 /** The 3D foam through the section-cut slab. */
@@ -2342,6 +2679,7 @@ const voidSelection = {
   showMaximal: true, wallMode: "crystal", showClocks: true, showArrows: false, arrowsRelative: true,
   clockReference: "local", localReference: null, snapCorners: true, crystalStats: null,
   elapsedGyr: 13.8, playing: false,
+  definition: "spheres", mergePercent: 0, ridgeLink: -0.8, pressureMedium: true, definitionStats: null,
   objects: [], clocks: [], cutWasEnabled: false, lastFoamMilliseconds: 0, cornerCount: 0,
 };
 
@@ -3034,7 +3372,18 @@ function rebuildSelectionView() {
   }
   let corners = [];
   voidSelection.crystalStats = null;
-  if (voidSelection.wallMode !== "off" || voidSelection.showClocks) {
+  voidSelection.definitionStats = null;
+  if (voidSelection.definition !== "spheres" && (voidSelection.wallMode !== "off" || voidSelection.showClocks)) {
+    const started = performance.now();
+    const view = buildDefinitionView(voidSelection.definition);
+    voidSelection.lastFoamMilliseconds = performance.now() - started;
+    voidSelection.definitionStats = view.stats;
+    corners = view.corners;
+    voidSelection.cornerCount = corners.length;
+    scene.add(view.group);
+    voidSelection.objects.push(view.group);
+    view.group.visible = voidSelection.wallMode !== "off";
+  } else if (voidSelection.wallMode !== "off" || voidSelection.showClocks) {
     const started = performance.now();
     const crystal = buildSelectionCrystal();
     voidSelection.lastFoamMilliseconds = performance.now() - started;
@@ -3074,6 +3423,7 @@ function describeSelection() {
     + `showing galaxies within ${formatDistance(selectedRegionRadiusMpc())} of its centre.`;
   if (viewState.distanceModel !== "lcdm") { exploreNote.textContent = "Walls, clocks and flows need ΛCDM distances."; return; }
   const parts = [];
+  if (voidSelection.definitionStats) parts.push(describeDefinition(voidSelection.definitionStats));
   if (voidSelection.wallMode !== "off" && voidSelection.crystalStats) {
     const stats = voidSelection.crystalStats;
     const own = stats.own;
@@ -3169,11 +3519,455 @@ function playClocks() {
   requestAnimationFrame(playClocks);
 }
 
+// ===== Void Explorer: other ways to define a void =====
+//
+// Besides "spheres + a wall rule", five experimental definitions, all worked out on one box of voxels around the
+// selected void (kept to the region's ball and the SDSS volume):
+//   ridges    watershed basins of the density contrast δ, as in the ZOBOV and VIDE void finders: every voxel
+//             runs downhill to a density minimum, and walls sit on the ridges between basins.
+//   hills     catchments of hills in the gravitational potential Φ (Φ > 0 where matter is missing): every
+//             voxel climbs to a potential maximum, so these voids are drawn by the same Φ that sets clock rates.
+//   sources   regions the linear-theory velocity field flows out of: every voxel is traced upstream to where its
+//             flow came from, and walls sit where outflows from neighbouring sources collide.
+//   contours  surfaces of equal clock rate (dτ/dt), with no cells at all.
+//   pressure  bubbles inflated from the voids' maximal spheres, each growing at a speed set by its outflow
+//             (its "pressure"), stopping where they meet a neighbour (optionally slowed by galaxies).
+// In linear theory δ, Φ and v all come from one field (∇²Φ ∝ δ, v ∝ −∇Φ), so "hills" and "sources" should nearly
+// agree: their differences show the effect of tracing flows on a grid. Both use the clock reference choice: with
+// "Local", the region's uniform pull and shared drift are removed first (the equivalence principle).
+
+const DEFINITION_MAXIMUM_VOXELS = 320000;   // keeps one definition well under a second
+const DEFINITION_MINIMUM_VOXEL_MPC = 1.5;
+const DEFINITION_PADDING_MPC = 30;          // basins and bubbles are worked out a little beyond the region, so
+                                            // ones cut by its edge still find their real floors and neighbours
+const DEFINITION_SMOOTHING_PASSES = 3;      // relaxes the blocky voxel walls a little
+const CONTOUR_LEVELS_TARGET = 7;
+const CONTOUR_FAST_COLOR = new THREE.Color("#7fb2ff");   // clocks running fast (same colours as the dials)
+const CONTOUR_SLOW_COLOR = new THREE.Color("#ff8a6a");
+const VOID_DEFINITION_NAMES = {
+  spheres: "Spheres + wall rule", ridges: "Density ridges (watershed of δ)", hills: "Potential hills (catchments of Φ)",
+  sources: "Flow sources (upstream tracing of v)", contours: "Clock-rate contours", pressure: "Pressure bubbles (crystal growth)",
+};
+const LABEL_DEFINITIONS = ["spheres", "ridges", "hills", "sources", "pressure"];
+
+/** A cube of voxels around the selected void; inside = in the (padded) ball and the SDSS volume. */
+function buildRegionGrid(padding = 0) {
+  const radius = selectedRegionRadiusMpc();
+  const outer = radius + padding;
+  const voxel = Math.max(DEFINITION_MINIMUM_VOXEL_MPC, Math.cbrt((2 * outer) ** 3 / DEFINITION_MAXIMUM_VOXELS));
+  const count = Math.ceil((2 * outer) / voxel) + 1;
+  const dims = [count, count, count];
+  const origin = voidSelection.centre.clone().addScalar(-outer);
+  const total = count ** 3;
+  const inside = new Uint8Array(total);
+  const inRegion = new Uint8Array(total);
+  const maskField = densityTier("detailed");
+  const grid = { dims, origin, voxel, total, inside, inRegion, radius, centre: voidSelection.centre.clone(),
+    box: { origin, axes: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], counts: dims, voxel } };
+  const point = new THREE.Vector3();
+  for (let index = 0; index < total; index++) {
+    gridPoint(grid, index, point);
+    const distanceSquared = point.distanceToSquared(grid.centre);
+    if (distanceSquared > outer * outer || Number.isNaN(densityContrastAtScenePoint(maskField, point))) continue;
+    inside[index] = 1;
+    if (distanceSquared <= radius * radius) inRegion[index] = 1;
+  }
+  return grid;
+}
+
+function gridPoint(grid, index, target) {
+  const [, n1, n2] = grid.dims;
+  const k = index % n2, j = Math.floor(index / n2) % n1, i = Math.floor(index / (n1 * n2));
+  return target.set(grid.origin.x + i * grid.voxel, grid.origin.y + j * grid.voxel, grid.origin.z + k * grid.voxel);
+}
+
+/** Samples a function at every inside voxel; voxels where it isn't finite drop out of the returned mask. */
+function sampleGrid(grid, sample) {
+  const values = new Float32Array(grid.total).fill(Number.NaN);
+  const inside = grid.inside.slice();
+  const point = new THREE.Vector3();
+  for (let index = 0; index < grid.total; index++) {
+    if (!inside[index]) continue;
+    const value = sample(gridPoint(grid, index, point), index);
+    if (Number.isFinite(value)) values[index] = value; else inside[index] = 0;
+  }
+  return { values, inside };
+}
+
+/** δ on the grid (detailed tier), computed once per grid. */
+function gridDensity(grid) {
+  if (!grid.density) {
+    const field = densityTier("detailed");
+    grid.density = sampleGrid(grid, (point) => densityContrastAtScenePoint(field, point));
+  }
+  return grid.density;
+}
+
+/** Φ/c² of matter, with the region's mean and uniform tilt removed when the local clock reference is chosen. */
+function localPotentialAtScenePoint(point, reference) {
+  const potential = potentialAtScenePoint(point);
+  if (!reference) return potential;
+  return potential - reference.mean - reference.gradient.dot(point.clone().sub(reference.centre));
+}
+
+function percentile(values, mask, fraction) {
+  const kept = [];
+  for (let index = 0; index < values.length; index++) if (mask[index]) kept.push(values[index]);
+  if (!kept.length) return Number.NaN;
+  kept.sort((a, b) => a - b);
+  return kept[Math.min(kept.length - 1, Math.floor(fraction * kept.length))];
+}
+
+function bothMasks(a, b) {
+  const both = new Uint8Array(a.length);
+  for (let index = 0; index < a.length; index++) both[index] = a[index] && b[index];
+  return both;
+}
+
+/** Watershed basins of `values` (low = deep): every voxel runs downhill; each minimum gathers one basin. */
+function watershedLabels(grid, values, inside) {
+  return VoidGrid.followPointers(VoidGrid.steepestDescentPointers(grid.dims, inside, values), inside);
+}
+
+/** Joins shallow basins by persistence (a percentage of the field's spread across the region). */
+function mergeBasins(grid, rawLabels, values, inside, describeHeight) {
+  const regionMask = bothMasks(inside, grid.inRegion);
+  const spread = percentile(values, regionMask, 0.95) - percentile(values, regionMask, 0.05);
+  const persistence = (voidSelection.mergePercent / 100) * spread;
+  const merged = VoidGrid.mergeShallowBasins(grid.dims, inside, rawLabels, values, persistence);
+  return { labels: merged.labels, basinsBefore: VoidGrid.countLabels(rawLabels), basinsAfter: merged.basins,
+    mergeText: `merging across ridges within ${voidSelection.mergePercent}% of the region's spread (${describeHeight(persistence)}) of the shallower floor` };
+}
+
+/** Labels every voxel of the grid under one definition. Returns { labels, grid, details }. */
+function voidDefinitionLabels(definition, grid) {
+  const reference = activeClockReference();
+  const ppm = (value) => `${(value * 1e6).toFixed(2)} ppm of c²`;
+  if (definition === "ridges") {
+    // Basins (ZOBOV "zones") are joined across ridges emptier than the chosen density, as VIDE does at 0.2 n̄.
+    const { values, inside } = gridDensity(grid);
+    const raw = watershedLabels(grid, values, inside);
+    const merged = VoidGrid.mergeShallowBasins(grid.dims, inside, raw, values, -Infinity, voidSelection.ridgeLink);
+    return { labels: merged.labels, basinsBefore: VoidGrid.countLabels(raw), basinsAfter: merged.basins,
+      mergeText: `joining basins across ridges below δ = ${voidSelection.ridgeLink.toFixed(2)} (n = ${(1 + voidSelection.ridgeLink).toFixed(2)} n̄)` };
+  }
+  if (definition === "hills") {
+    // Hills of Φ are basins of −Φ.
+    const { values, inside } = sampleGrid(grid, (point) => -localPotentialAtScenePoint(point, reference));
+    return mergeBasins(grid, watershedLabels(grid, values, inside), values, inside, (height) => `ΔΦ ${ppm(height)}`);
+  }
+  if (definition === "sources") {
+    const vectors = new Float32Array(grid.total * 3);
+    const drift = reference ? reference.meanVelocity : null;
+    const { values, inside } = sampleGrid(grid, (point, index) => {
+      const velocity = velocityAtScenePoint(point);
+      if (!velocity) return Number.NaN;
+      if (drift) velocity.sub(drift);
+      vectors.set([velocity.x, velocity.y, velocity.z], index * 3);
+      return -localPotentialAtScenePoint(point, reference);
+    });
+    const sources = VoidGrid.followPointers(VoidGrid.upstreamPointers(grid.dims, inside, vectors), inside);
+    // Neighbouring sources are merged by the same persistence rule, on Φ (the flow runs down Φ in linear theory).
+    return mergeBasins(grid, sources, values, inside, (height) => `ΔΦ ${ppm(height)}`);
+  }
+  if (definition === "pressure") return pressureBubbleLabels(grid);
+  if (definition === "spheres") return { labels: sphereRuleLabels(grid), mergeText: "" };
+  throw new Error(`Unknown definition ${definition}`);
+}
+
+/** Bubbles inflated from the maximal spheres at speeds ∝ outflow, stopped by their neighbours. */
+function pressureBubbleLabels(grid) {
+  const catalog = VOID_CATALOGS[voidSelection.catalogKey];
+  const toMpc = 100 / viewState.hubbleConstant;
+  const reach = grid.radius + DEFINITION_PADDING_MPC;
+  const voids = voidEntries(voidSelection.catalogKey, (centre) => centre.distanceTo(grid.centre) <= reach + 60)
+    .map((entry) => ({ ...entry, maximalRadius: catalog.maximal.radius[entry.index] * toMpc }));
+  const pushByLabel = new Map(voids.map((entry) => [entry.index, entry.push]));
+  // Seeds: voxels inside a maximal sphere (where spheres overlap, the lowest power distance wins).
+  const seeds = new Int32Array(grid.total).fill(-1);
+  const point = new THREE.Vector3();
+  for (let index = 0; index < grid.total; index++) {
+    if (!grid.inside[index]) continue;
+    gridPoint(grid, index, point);
+    let best = 0;
+    for (const entry of voids) {
+      const power = point.distanceToSquared(entry.centre) - entry.maximalRadius ** 2;
+      if (power < best) { best = power; seeds[index] = entry.index; }
+    }
+  }
+  let medium = null;
+  if (voidSelection.pressureMedium) {
+    const { values } = gridDensity(grid);
+    medium = new Float32Array(grid.total);
+    for (let index = 0; index < grid.total; index++) medium[index] = Number.isFinite(values[index]) ? 1 / (2 + values[index]) : 1;
+  }
+  const { labels } = VoidGrid.growBubbles(grid.dims, grid.inside, seeds, (label) => pushByLabel.get(label), medium);
+  return { labels, basinsAfter: VoidGrid.countLabels(labels), seeded: VoidGrid.countLabels(seeds), mergeText: "" };
+}
+
+/** The current sphere wall rule, voxel by voxel (used to compare it with the other definitions). */
+function sphereRuleLabels(grid) {
+  const voids = voidEntries(voidSelection.catalogKey, (centre) => centre.distanceTo(grid.centre) <= grid.radius + 2 * FOAM_CANDIDATE_REACH_MPC);
+  const labels = new Int32Array(grid.total).fill(-1);
+  const point = new THREE.Vector3();
+  for (let index = 0; index < grid.total; index++) {
+    if (!grid.inside[index]) continue;
+    gridPoint(grid, index, point);
+    let best = Infinity;
+    for (const entry of voids) {
+      const score = wallScore(cutState.wallRule, point.distanceToSquared(entry.centre), entry);
+      if (score < best) { best = score; labels[index] = entry.index; }
+    }
+  }
+  return labels;
+}
+
+/** Keeps labels only inside the region's ball (padding is only there to let outside voids push). */
+function labelsInRegion(grid, labels) {
+  const kept = new Int32Array(grid.total).fill(-1);
+  for (let index = 0; index < grid.total; index++) if (grid.inRegion[index]) kept[index] = labels[index];
+  return kept;
+}
+
+/**
+ * Which cell is "the selected void": the one holding most of its maximal sphere. (Its exact centre can sit in a
+ * small neighbouring basin: for Boötes the density minimum lies some 40 Mpc from the catalog sphere's centre.)
+ */
+function selectedLabel(grid, labels) {
+  const point = new THREE.Vector3();
+  const votes = new Map();
+  let nearest = Infinity, nearestLabel = -1;
+  for (let index = 0; index < grid.total; index++) {
+    if (labels[index] < 0) continue;
+    const distance = gridPoint(grid, index, point).distanceTo(grid.centre);
+    if (distance <= voidSelection.maximalRadiusMpc) votes.set(labels[index], (votes.get(labels[index]) || 0) + 1);
+    if (distance < nearest) { nearest = distance; nearestLabel = labels[index]; }
+  }
+  let best = nearestLabel, mostVotes = 0;
+  for (const [label, count] of votes) if (count > mostVotes) { mostVotes = count; best = label; }
+  return best;
+}
+
+/**
+ * Size and fit of the selected cell: its volume and effective radius, how many cells touch it, whether it reaches
+ * the region's edge, and its overlap (shared volume ÷ combined volume) with the δ < threshold region
+ * connected to its maximal sphere and with the published Boötes sphere.
+ */
+function measureCell(grid, labels, label) {
+  const [n0, n1, n2] = grid.dims;
+  const { values: density } = gridDensity(grid);
+  const threshold = densityState.threshold;
+  // The δ < threshold region connected to the void's maximal sphere (face neighbours).
+  const lowDensity = new Uint8Array(grid.total);
+  const queue = [];
+  const seedPoint = new THREE.Vector3();
+  for (let index = 0; index < grid.total; index++) {
+    if (!grid.inRegion[index] || !(density[index] < threshold)) continue;
+    if (gridPoint(grid, index, seedPoint).distanceTo(grid.centre) > voidSelection.maximalRadiusMpc) continue;
+    lowDensity[index] = 1;
+    queue.push(index);
+  }
+  while (queue.length) {
+    const index = queue.pop();
+    const k = index % n2, j = Math.floor(index / n2) % n1, i = Math.floor(index / (n1 * n2));
+    for (const [di, dj, dk] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const ni = i + di, nj = j + dj, nk = k + dk;
+      if (ni < 0 || nj < 0 || nk < 0 || ni >= n0 || nj >= n1 || nk >= n2) continue;
+      const neighbour = (ni * n1 + nj) * n2 + nk;
+      if (lowDensity[neighbour] || !grid.inRegion[neighbour] || !(density[neighbour] < threshold)) continue;
+      lowDensity[neighbour] = 1;
+      queue.push(neighbour);
+    }
+  }
+  const kirshner = voidMarkers[0];
+  const isBootes = voidSelectionTitle().startsWith("Boötes") && viewState.distanceModel === "lcdm";
+  const point = new THREE.Vector3();
+  let cellCount = 0, lowCount = 0, lowShared = 0, sphereCount = 0, sphereShared = 0, reachesEdge = false;
+  const neighbours = new Set();
+  for (let index = 0; index < grid.total; index++) {
+    if (!grid.inRegion[index]) continue;
+    const inCell = labels[index] === label;
+    gridPoint(grid, index, point);
+    const inSphere = isBootes && point.distanceTo(kirshner.centre) <= kirshner.radiusMpc;
+    if (inCell) {
+      cellCount++;
+      if (point.distanceTo(grid.centre) > grid.radius - 1.5 * grid.voxel) reachesEdge = true;
+      const k = index % n2, j = Math.floor(index / n2) % n1, i = Math.floor(index / (n1 * n2));
+      for (const [di, dj, dk] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+        const ni = i + di, nj = j + dj, nk = k + dk;
+        if (ni < 0 || nj < 0 || nk < 0 || ni >= n0 || nj >= n1 || nk >= n2) continue;
+        const other = labels[(ni * n1 + nj) * n2 + nk];
+        if (other >= 0 && other !== label) neighbours.add(other);
+      }
+    }
+    if (lowDensity[index]) { lowCount++; if (inCell) lowShared++; }
+    if (inSphere) { sphereCount++; if (inCell) sphereShared++; }
+  }
+  const voxelVolume = grid.voxel ** 3;
+  const volume = cellCount * voxelVolume;
+  const overlap = (shared, other) => (cellCount + other - shared > 0 && other > 0 ? shared / (cellCount + other - shared) : null);
+  return {
+    volume, effectiveRadius: Math.cbrt((3 * volume) / (4 * Math.PI)), neighbours: neighbours.size, reachesEdge,
+    lowDensityOverlap: overlap(lowShared, lowCount), lowDensityHeld: lowCount ? lowShared / lowCount : null, lowDensityRadius: Math.cbrt((3 * lowCount * voxelVolume) / (4 * Math.PI)),
+    sphereOverlap: isBootes ? overlap(sphereShared, sphereCount) : null,
+  };
+}
+
+/** Surfaces of equal clock rate through the region. */
+function buildClockContours(grid) {
+  const reference = activeClockReference();
+  const regionMask = bothMasks(grid.inside, grid.inRegion);
+  const { values, inside } = sampleGrid({ ...grid, inside: regionMask }, (point) => clockOffsetAtScenePoint(point, reference));
+  const low = percentile(values, inside, 0.03), high = percentile(values, inside, 0.97);
+  const spacing = niceStep((high - low) / CONTOUR_LEVELS_TARGET);
+  const largest = Math.max(Math.abs(low), Math.abs(high));
+  const group = new THREE.Group();
+  const levels = [];
+  for (let level = Math.ceil(low / spacing) * spacing; level <= high; level += spacing) {
+    const geometry = isoSurfaceGeometry(grid, values, inside, level);
+    if (!geometry) continue;
+    const color = new THREE.Color(0xffffff).lerp(level >= 0 ? CONTOUR_FAST_COLOR : CONTOUR_SLOW_COLOR, Math.min(1, 0.25 + Math.abs(level) / largest));
+    group.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.2,
+      side: THREE.DoubleSide, depthWrite: false })));
+    levels.push(level);
+  }
+  return { group, corners: [], stats: { levels, spacing, low, high, centre: clockOffsetAtScenePoint(grid.centre, reference) } };
+}
+
+/** 1, 2 or 5 × a power of ten, near the given step. */
+function niceStep(rough) {
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const scaled = rough / power;
+  return (scaled < 1.5 ? 1 : scaled < 3.5 ? 2 : scaled < 7.5 ? 5 : 10) * power;
+}
+
+/** The surface values = level on the grid, by surface nets; cubes touching a voxel outside the mask are left open. */
+function isoSurfaceGeometry(grid, values, inside, level) {
+  const [n0, n1, n2] = grid.dims;
+  const indexOf = (i, j, k) => (i * n1 + j) * n2 + k;
+  const cubeIndex = (i, j, k) => (i * (n1 - 1) + j) * (n2 - 1) + k;
+  const cubeVertex = new Int32Array((n0 - 1) * (n1 - 1) * (n2 - 1)).fill(-1);
+  const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const corner = new Float32Array(8);
+  const positions = [];
+  for (let i = 0; i < n0 - 1; i++) for (let j = 0; j < n1 - 1; j++) for (let k = 0; k < n2 - 1; k++) {
+    let above = 0, missing = false;
+    for (let c = 0; c < 8; c++) {
+      const index = indexOf(i + ((c >> 2) & 1), j + ((c >> 1) & 1), k + (c & 1));
+      if (!inside[index]) { missing = true; break; }
+      corner[c] = values[index] - level;
+      if (corner[c] >= 0) above++;
+    }
+    if (missing || above === 0 || above === 8) continue;
+    let sumX = 0, sumY = 0, sumZ = 0, crossings = 0;
+    for (const [a, b] of CUBE_EDGES) {
+      if ((corner[a] >= 0) === (corner[b] >= 0)) continue;
+      const fraction = corner[a] / (corner[a] - corner[b]);
+      sumX += ((a >> 2) & 1) + fraction * (((b >> 2) & 1) - ((a >> 2) & 1));
+      sumY += ((a >> 1) & 1) + fraction * (((b >> 1) & 1) - ((a >> 1) & 1));
+      sumZ += (a & 1) + fraction * ((b & 1) - (a & 1));
+      crossings++;
+    }
+    cubeVertex[cubeIndex(i, j, k)] = positions.length / 3;
+    positions.push(grid.origin.x + (i + sumX / crossings) * grid.voxel, grid.origin.y + (j + sumY / crossings) * grid.voxel,
+      grid.origin.z + (k + sumZ / crossings) * grid.voxel);
+  }
+  const indices = [];
+  const addQuad = (a, b, c, d) => { if (a >= 0 && b >= 0 && c >= 0 && d >= 0) indices.push(a, b, c, a, c, d); };
+  for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) {
+    const here = indexOf(i, j, k);
+    if (!inside[here]) continue;
+    const isAbove = values[here] >= level;
+    if (i < n0 - 1 && j > 0 && k > 0 && inside[indexOf(i + 1, j, k)] && isAbove !== (values[indexOf(i + 1, j, k)] >= level)) {
+      addQuad(cubeVertex[cubeIndex(i, j - 1, k - 1)], cubeVertex[cubeIndex(i, j, k - 1)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j - 1, k)]);
+    }
+    if (j < n1 - 1 && i > 0 && k > 0 && inside[indexOf(i, j + 1, k)] && isAbove !== (values[indexOf(i, j + 1, k)] >= level)) {
+      addQuad(cubeVertex[cubeIndex(i - 1, j, k - 1)], cubeVertex[cubeIndex(i - 1, j, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j, k - 1)]);
+    }
+    if (k < n2 - 1 && i > 0 && j > 0 && inside[indexOf(i, j, k + 1)] && isAbove !== (values[indexOf(i, j, k + 1)] >= level)) {
+      addQuad(cubeVertex[cubeIndex(i - 1, j - 1, k)], cubeVertex[cubeIndex(i, j - 1, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i - 1, j, k)]);
+    }
+  }
+  if (!indices.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Everything one experimental definition draws: its walls (or contours), corners for clocks, and its numbers. */
+function buildDefinitionView(definition) {
+  if (definition === "contours") {
+    const contours = buildClockContours(buildRegionGrid());
+    return { group: contours.group, corners: [], stats: { definition, ...contours.stats } };
+  }
+  const grid = buildRegionGrid(DEFINITION_PADDING_MPC);
+  const result = voidDefinitionLabels(definition, grid);
+  const labels = labelsInRegion(grid, result.labels);
+  const label = selectedLabel(grid, labels);
+  const { mesh, corners } = buildLabelledSurface(grid.box, labels, {
+    crystalLabel: label, crystalOnly: voidSelection.wallMode === "crystal", smoothingPasses: DEFINITION_SMOOTHING_PASSES });
+  const group = new THREE.Group();
+  if (mesh) group.add(mesh);
+  return { group, corners, stats: { definition, ...result, labels: undefined, voxel: grid.voxel, corners: corners.length,
+    cells: VoidGrid.countLabels(labels), ...measureCell(grid, labels, label) } };
+}
+
+/** Builds every cell-making definition for the selected void and lists how each one's cell compares. */
+function compareDefinitions() {
+  const table = document.getElementById("definition-table");
+  if (!voidSelection.active || viewState.distanceModel !== "lcdm") { table.innerHTML = ""; return; }
+  const toHInverse = viewState.hubbleConstant / 100;
+  const percent = (value) => (value === null ? "–" : `${Math.round(value * 100)}%`);
+  const rows = [];
+  let lowRadius = null;
+  for (const definition of LABEL_DEFINITIONS) {
+    const started = performance.now();
+    const grid = buildRegionGrid(DEFINITION_PADDING_MPC);
+    const labels = labelsInRegion(grid, voidDefinitionLabels(definition, grid).labels);
+    const cell = measureCell(grid, labels, selectedLabel(grid, labels));
+    lowRadius = cell.lowDensityRadius;
+    rows.push(`<tr><td>${VOID_DEFINITION_NAMES[definition].replace(/ \(.*\)/, "")}${definition === "spheres" ? ` (${cutState.wallRule})` : ""}</td>`
+      + `<td>${(cell.effectiveRadius * toHInverse).toFixed(1)}${cell.reachesEdge ? "*" : ""}</td><td>${cell.neighbours}</td>`
+      + `<td>${percent(cell.lowDensityHeld)}</td><td>${percent(cell.lowDensityOverlap)}</td><td>${percent(cell.sphereOverlap)}</td><td>${Math.round(performance.now() - started)}</td></tr>`);
+  }
+  table.innerHTML = `<tr><th>Definition</th><th>R<sub>eff</sub> (h⁻¹ Mpc)</th><th>Neighbours</th><th>Holds δ&lt;${densityState.threshold.toFixed(2)}</th><th>Overlap δ&lt;${densityState.threshold.toFixed(2)}</th>`
+    + `<th>Overlap Kirshner</th><th>ms</th></tr>${rows.join("")}`
+    + `<tr><td colspan="7" class="table-note">"Holds" = share of the low-density region inside the cell; overlap = shared volume ÷ combined volume (1 only for a perfect match). Both inside the region only. The δ &lt; ${densityState.threshold.toFixed(2)} `
+    + `region touching the void's maximal sphere has R<sub>eff</sub> ${lowRadius ? (lowRadius * toHInverse).toFixed(1) : "–"} h⁻¹ Mpc; the published Boötes sphere has 31 h⁻¹ Mpc. `
+    + `* = the cell reaches the region's edge, so it is cut off there (widen the margin to see more of it).</td></tr>`;
+}
+
+function describeDefinition(stats) {
+  const toHInverse = viewState.hubbleConstant / 100;
+  const frame = voidSelection.clockReference === "local" ? "local frame (region's uniform pull and drift removed)" : "cosmic frame (no tilt removed, so a large-scale slope can dominate)";
+  if (stats.definition === "contours") {
+    return `Clock-rate contours every ${(stats.spacing * 1e6).toFixed(stats.spacing * 1e6 < 1 ? 2 : 1)} ppm, ${stats.levels.length} levels, in the ${frame}; `
+      + `blue surfaces run fast, red slow. Centre ${(stats.centre * 1e6).toFixed(2)} ppm. Contours are open where they leave the region or the survey. `
+      + `Built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`;
+  }
+  const how = {
+    ridges: "Every voxel runs downhill in δ to a density minimum; walls sit on the density ridges between basins (as in ZOBOV/VIDE).",
+    hills: `Every voxel climbs the potential Φ to a hill top; walls sit in the potential valleys between hills. Uses the ${frame}.`,
+    sources: `Every voxel is traced upstream along the linear-theory flow to where it came from; walls sit where outflows from neighbouring sources collide. Uses the ${frame}.`,
+    pressure: `Each void's maximal sphere is inflated, growing at a speed proportional to its outflow ("pressure")${voidSelection.pressureMedium ? ", slowed by galaxies (speed ∝ 1/(2 + δ))" : ""}; a bubble stops where it meets a neighbour, and can't pass through one (unlike the expansion-push rule).`,
+  }[stats.definition];
+  const merge = stats.mergeText ? ` ${stats.basinsBefore} raw basins, ${stats.basinsAfter} after ${stats.mergeText} (counted over the padded box).` : "";
+  const fit = [];
+  if (stats.lowDensityOverlap !== null) fit.push(`it holds ${Math.round(stats.lowDensityHeld * 100)}% of the δ < ${densityState.threshold.toFixed(2)} region around the void (overlap ${Math.round(stats.lowDensityOverlap * 100)}%)`);
+  if (stats.sphereOverlap !== null) fit.push(`overlap ${Math.round(stats.sphereOverlap * 100)}% with the published Boötes sphere`);
+  return `${VOID_DEFINITION_NAMES[stats.definition]}: ${how}${merge} Its cell: effective radius ${(stats.effectiveRadius * toHInverse).toFixed(1)} h⁻¹ Mpc `
+    + `(${formatDistance(stats.effectiveRadius)}), ${stats.neighbours} neighbouring cells${stats.reachesEdge ? ", reaches the region's edge (cut off there)" : ""}`
+    + `${fit.length ? `; ${fit.join(", ")}` : ""}. ${stats.corners} corners where four cells meet carry clocks. `
+    + `Voxels ${stats.voxel.toFixed(1)} Mpc; built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`;
+}
+
 // ===== Settings: export, load, and the page's starting state =====
 
 const SETTINGS_VERSION = 1;
 // To change how the page opens, paste an exported settings file's contents here (null = built-in defaults).
-const INITIAL_SETTINGS = null;
+const INITIAL_SETTINGS = {"page":"galaxy-map.html","version":1,"saved":"2026-12-05T20:40:37.636Z","settings":{"segmented":{"distance-model":{"attribute":"data-model","value":"lcdm"},"sample":{"attribute":"data-sample","value":"all"},"void-wall-mode":{"attribute":"data-void-walls","value":"crystal"},"clock-reference":{"attribute":"data-clock-reference","value":"cosmic"},"wall-rule":{"attribute":"data-rule","value":"flat"},"wall-catalog":{"attribute":"data-wall-catalog","value":"ours"},"wall-mode":{"attribute":"data-mode","value":"off"},"void-catalog":{"attribute":"data-catalog","value":"off"},"void-shape":{"attribute":"data-shape","value":"maximal"},"density-tier":{"attribute":"data-tier","value":"detailed"},"color-mode":{"attribute":"data-color","value":"mass"},"units":{"attribute":"data-units","value":"mpc"}},"checkboxes":{"cut-enabled":false,"cut-density":false,"void-show-maximal":false,"void-snap":false,"void-clocks":false,"void-galaxy-arrows":false,"void-arrows-relative":false,"cut-arrows":false,"cut-relative":false,"show-published-voids":true,"show-galaxies":true},"ranges":{"hubble-slider":67.66,"velocity-slider":365,"cut-offset":67,"cut-thickness":85,"void-margin":30,"clock-time":13.8,"bias-slider":1.55,"threshold-slider":-0.7,"size-slider":2},"selects":{"void-select":"published:13"},"panels":{"void-explorer":true,"foam-panel":false,"physics-notes-panel":false},"sectionCut":{"enabled":false,"normal":[0,1,0],"offset":156.215,"thickness":85},"camera":{"position":[-41.596,200.075,216.604],"target":[-134.623,154.655,100.779],"up":[0,1,0]}}};
 // Controls that are not settings.
 const SETTINGS_EXCLUDED_IDS = new Set(["settings-file", "panel-toggle"]);
 // Details panels whose open/closed state is saved.
@@ -3494,6 +4288,37 @@ document.getElementById("void-margin").addEventListener("change", () => {
 document.getElementById("void-margin-value").textContent = formatDistance(voidSelection.marginMpc);
 document.getElementById("void-show-maximal").addEventListener("change", (event) => { voidSelection.showMaximal = event.target.checked; rebuildSelectionView(); });
 connectSegmented("void-wall-mode", "voidWalls", (mode) => { voidSelection.wallMode = mode; rebuildSelectionView(); });
+function showDefinitionOptions() {
+  const definition = voidSelection.definition;
+  document.getElementById("definition-merge-row").hidden = !["hills", "sources"].includes(definition);
+  document.getElementById("definition-link-row").hidden = definition !== "ridges";
+  document.getElementById("definition-link-value").textContent = voidSelection.ridgeLink.toFixed(2);
+  document.getElementById("definition-medium-row").hidden = definition !== "pressure";
+  document.getElementById("void-snap-row").hidden = definition !== "spheres";
+  document.getElementById("definition-merge-value").textContent = `${voidSelection.mergePercent}%`;
+}
+connectSegmented("void-definition", "definition", (definition) => {
+  voidSelection.definition = definition;
+  showDefinitionOptions();
+  rebuildSelectionView();
+});
+document.getElementById("definition-merge").addEventListener("input", (event) => {
+  voidSelection.mergePercent = Number(event.target.value);
+  showDefinitionOptions();
+});
+document.getElementById("definition-merge").addEventListener("change", () => { if (voidSelection.active) rebuildSelectionView(); });
+document.getElementById("definition-link").addEventListener("input", (event) => {
+  voidSelection.ridgeLink = Number(event.target.value);
+  showDefinitionOptions();
+});
+document.getElementById("definition-link").addEventListener("change", () => { if (voidSelection.active) rebuildSelectionView(); });
+document.getElementById("definition-medium").addEventListener("change", (event) => { voidSelection.pressureMedium = event.target.checked; rebuildSelectionView(); });
+document.getElementById("definition-compare").addEventListener("click", (event) => {
+  event.target.textContent = "Working…";
+  // Let the button repaint before the (few-second) comparison runs.
+  setTimeout(() => { compareDefinitions(); event.target.textContent = "Compare all definitions for this void"; }, 30);
+});
+showDefinitionOptions();
 document.getElementById("void-clocks").addEventListener("change", (event) => { voidSelection.showClocks = event.target.checked; rebuildSelectionView(); });
 document.getElementById("void-snap").addEventListener("change", (event) => { voidSelection.snapCorners = event.target.checked; rebuildSelectionView(); });
 connectSegmented("clock-reference", "clockReference", (reference) => {

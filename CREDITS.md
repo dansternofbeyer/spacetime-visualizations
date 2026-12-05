@@ -75,6 +75,14 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
   moléculaires*, Plateau's laws; W. Thomson (Lord Kelvin) (1887), Phil. Mag. 24, 503, Kelvin's foam; D. Weaire &
   R. Phelan (1994), Phil. Mag. Lett. 69, 107, the Weaire–Phelan structure; J. L. Meijering (1953), Philips Res. Rep. 8,
   270, the mean of 48π²/35 + 2 faces per Poisson–Voronoi cell used as a check.
+- **Other void definitions in the Void Explorer:** M. C. Neyrinck (2008), MNRAS 386, 2101,
+  doi:10.1111/j.1365-2966.2008.13180.x (ZOBOV: watershed zones of the density field); P. M. Sutter et al. (2015),
+  Astronomy and Computing 9, 1, doi:10.1016/j.ascom.2014.10.002 (VIDE: joining zones across ridges below 0.2 n̄);
+  L. Vincent & P. Soille (1991), IEEE Trans. PAMI 13, 583, doi:10.1109/34.87344 (watersheds on digital grids);
+  H. Edelsbrunner, D. Letscher & A. Zomorodian, "Topological persistence and simplification" (FOCS 2000,
+  doi:10.1109/sfcs.2000.892133; Discrete Comput. Geom. 28, 511, 2002) (persistence merging); K. Kobayashi &
+  K. Sugihara (2002), Future Generation Computer Systems 18, 681, doi:10.1016/s0167-739x(02)00033-x (crystal Voronoi
+  diagram, used for the pressure bubbles). References checked against Crossref.
 - **Methods behind the density-contrast view:** volume-limited samples and smoothed density fields as used throughout
   void studies (e.g. Hoyle & Vogeley 2002, ApJ 566, 641; Douglass, Veyrat & BenZvi 2023, ApJS 265, 7, whose SDSS DR7
   volume limit, z < 0.114 and M_r − 5 log h < −20.09, our detailed tier follows closely). Void surfaces use the
