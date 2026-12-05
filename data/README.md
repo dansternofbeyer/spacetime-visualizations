@@ -2,6 +2,10 @@
 
 ## SDSS main galaxy sample (`sdss-galaxies.js`)
 
+- **Stellar masses (added 2026-12-05):** `fetch_sdss.py` also takes `lgm_tot_p50` from DR17 `galSpecExtra` (MPA–JHU,
+  joined on `specObjID`), available for 680,106 of 681,347 galaxies; `build_sdss.py` packs it as a fifth column
+  (log M* × 1000, uint16, 0 = missing). Median log M*/M☉ = 10.69; typical uncertainty ±0.1 dex. The file is now 14.2 MB.
+
 - **Source:** Sloan Digital Sky Survey Legacy main galaxy sample (Strauss et al. 2002), from the DR17 SkyServer SQL service
   (https://skyserver.sdss.org/dr17/). Downloaded 2026-11-30 with `uv run data/fetch_sdss.py`.
 - **Selection:** `SpecObj` (science-primary spectra), `class = 'GALAXY'`, `zWarning = 0`, any main-sample target bit
@@ -33,6 +37,10 @@
 ## Void outflow and foam tests (`void-physics.js`)
 
 - **Built by:** `uv run data/build_void_physics.py` (about 20 s; after the void catalogs). See the script for the method.
+- **Potential (added 2026-12-05):** Φ_g/c² from Poisson's equation, Φ(k) = −(3/2) Ω_m H₀² δ_g(k)/k² (Ω_m = 0.30966, a = 1),
+  same padded FFT as the velocities, stored per unit 1/b on the 8 h⁻¹ Mpc grid as int16 in steps of 10⁻⁸. Range −7.5×10⁻⁵
+  to +4.0×10⁻⁵. Check: finite-difference Laplacian against (3/2) Ω_m H₀² δ inside the survey: slope 0.991, r = 0.9999.
+  Used for the Void Explorer's clocks, dτ/dt ≈ 1 + Φ/c² − v²/2c².
 - **Outflow:** linear-theory peculiar velocity from the detailed δ grid by FFT (grid padded ×2), per unit β = f/b, stored on
   an 8 h⁻¹ Mpc grid as int8 in 6 km/s steps. rms 925 km/s per unit β (about 440 km/s for b = 1.2). Check: each void's mean
   outflow at its effective radius against v = −⅓ H β R Δ(<R): slope 0.99, r = 0.98 (ours, 1,109 voids); 0.93, 0.92 (published).

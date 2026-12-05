@@ -10,7 +10,9 @@ Selection (Strauss et al. 2002 main galaxy sample, as stored in DR17):
   - legacy_target1 has any of the main-sample bits GALAXY (0x40), GALAXY_BIG (0x80),
     GALAXY_BRIGHT_CORE (0x2000000)
   - 0 < z <= 0.25
-Columns: ra, dec (J2000 degrees), z, zErr, r0 = Petrosian r magnitude corrected for Galactic extinction
+Columns: ra, dec (J2000 degrees), z, zErr, logMass = log10 stellar mass in solar masses (MPA-JHU, median of the
+likelihood, table galSpecExtra: Kauffmann et al. 2003; Brinchmann et al. 2004; Salim et al. 2007; Kroupa IMF;
+−9999 or blank when not measured), r0 = Petrosian r magnitude corrected for Galactic extinction
 (blank for the ~0.7% of spectra whose photometric object is not in PhotoObj; LEFT JOIN keeps them).
 
 The public SkyServer limits rows per query, so the sky is fetched in right-ascension strips.
@@ -38,8 +40,9 @@ RIGHT_ASCENSION_STRIPS = [(0, 120), (120, 145), (145, 165), (165, 185), (185, 20
 
 def strip_query(ra_start, ra_end):
     return (
-        "SELECT s.ra, s.dec, s.z, s.zErr, p.petroMag_r - p.extinction_r AS r0 "
+        "SELECT s.ra, s.dec, s.z, s.zErr, g.lgm_tot_p50 AS logMass, p.petroMag_r - p.extinction_r AS r0 "
         "FROM SpecObj s LEFT JOIN PhotoObj p ON p.objID = s.bestObjID "
+        "LEFT JOIN galSpecExtra g ON g.specObjID = s.specObjID "
         f"WHERE s.class = 'GALAXY' AND s.zWarning = 0 AND (s.legacy_target1 & {MAIN_SAMPLE_TARGET_BITS}) > 0 "
         f"AND s.z > 0 AND s.z <= {MAXIMUM_REDSHIFT} AND s.ra >= {ra_start} AND s.ra < {ra_end}"
     )

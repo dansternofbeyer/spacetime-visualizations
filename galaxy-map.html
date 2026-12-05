@@ -11,6 +11,8 @@
   Douglass et al. 2023 catalog) can be drawn as spheres. A draggable section cut slices through
   everything; on it the page can draw δ, the linear-theory void outflow, and experimental "bubble" walls.
   A foam-test panel compares the void network with Plateau's laws and the Weaire–Phelan foam.
+  The Void Explorer zooms in on one void: its galaxies, the "crystal" of bubble walls around it, clocks at the
+  crystal's corners and centre (weak-field gravitational + kinematic time dilation), and galaxy flows.
   All physics lives in the PHYSICS CORE block and is checked by self-tests
   (open with ?selftest, or run .claude/skills/spacetime-physics/scripts/check_physics.mjs).
 
@@ -79,6 +81,16 @@
     pointer-events: none; }
   footer a { color: var(--muted); pointer-events: auto; }
   #panel-toggle { display: none; }
+  h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 12px 0 4px; }
+  details.explorer { margin-top: 14px; border-top: 1px solid var(--panel-border); padding-top: 6px; }
+  details.explorer > summary { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+  .unavailable { opacity: 0.4; pointer-events: none; }
+  select { width: 100%; background: #1b2236; color: var(--text); border: 1px solid var(--panel-border); border-radius: 6px;
+    padding: 5px 6px; font: inherit; font-size: 12.5px; }
+  .clock-label { pointer-events: none; display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text);
+    background: rgba(5, 7, 13, 0.7); border-radius: 10px; padding: 1px 6px 1px 2px; white-space: nowrap; }
+  .clock-label.centre { border: 1px solid #ffd27a; font-size: 11.5px; }
+  .clock-label svg { width: 18px; height: 18px; }
   .foam-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 6px 0; }
   .foam-table th, .foam-table td { padding: 2px 3px; text-align: right; border-bottom: 1px solid var(--panel-border); }
   .foam-table th:first-child, .foam-table td:first-child { text-align: left; }
@@ -132,91 +144,128 @@
     <input type="range" id="velocity-slider" min="0" max="1000" step="1"></label>
   <p class="note">Log scale: all the way right shows every object with a redshift, out to the farthest quasar.</p>
 
-  <h2>Voids</h2>
-  <label><input type="checkbox" id="show-published-voids" checked> Show published voids</label>
-  <div class="row">
-    <button class="small" id="focus-bootes">Focus on the Boötes Void</button>
-  </div>
-  <p class="note" id="void-note">The Boötes Void as published by Kirshner et al. (1987): a sphere of radius 31 h⁻¹ Mpc.
-    Focusing shows a slice through its centre, 0.6 radii thick, seen from the side.</p>
-  <h2>Void spheres (sphere-fitting)</h2>
-  <div class="segmented row" id="void-catalog">
-    <button data-catalog="off" class="active">Off</button>
-    <button data-catalog="ours">Ours</button>
-    <button data-catalog="published">Published (2023)</button>
-    <button data-catalog="both">Both</button>
-  </div>
-  <div class="segmented row" id="void-shape" style="margin-top:6px">
-    <button data-shape="maximal" class="active">Maximal spheres</button>
-    <button data-shape="holes">Whole voids</button>
-  </div>
-  <p class="note" id="void-catalog-note"></p>
-
   <h2>Section cut</h2>
-  <label><input type="checkbox" id="cut-enabled"> Cut through the map (drag the arrow to move it)</label>
-  <div class="row">
-    <button class="small" data-cut-orientation="view">Face the view</button>
-    <button class="small" data-cut-orientation="equator">Equator plane</button>
-    <button class="small" data-cut-orientation="meridian">RA 0h–12h plane</button>
+  <div id="cut-controls">
+    <label><input type="checkbox" id="cut-enabled"> Cut through the map (drag the arrow to move it)</label>
+    <div class="row">
+      <button class="small" data-cut-orientation="view">Face the view</button>
+      <button class="small" data-cut-orientation="equator">Equator plane</button>
+      <button class="small" data-cut-orientation="meridian">RA 0h–12h plane</button>
+    </div>
+    <label>Position <span class="value" id="cut-offset-value"></span>
+      <input type="range" id="cut-offset" min="-400" max="400" step="1" value="0"></label>
+    <label>Thickness <span class="value" id="cut-thickness-value"></span>
+      <input type="range" id="cut-thickness" min="2" max="150" step="1" value="30"></label>
+    <label><input type="checkbox" id="cut-density" checked> Colour the cut by δ (when a density tier is on)</label>
   </div>
-  <label>Position <span class="value" id="cut-offset-value"></span>
-    <input type="range" id="cut-offset" min="-400" max="400" step="1" value="0"></label>
-  <label>Thickness <span class="value" id="cut-thickness-value"></span>
-    <input type="range" id="cut-thickness" min="2" max="150" step="1" value="30"></label>
-  <label><input type="checkbox" id="cut-density" checked> Colour the cut by δ (when a density tier is on)</label>
-  <label><input type="checkbox" id="cut-arrows"> Void outflow arrows (linear theory)</label>
-  <label><input type="checkbox" id="cut-relative" checked> Arrows relative to the cut's average flow</label>
-  <p class="note" style="margin-bottom:2px">Bubble walls between voids:</p>
-  <div class="segmented row" id="wall-mode">
-    <button data-mode="off" class="active">Off</button>
-    <button data-mode="plane">On the cut</button>
-    <button data-mode="foam">3D foam in the slab</button>
-  </div>
-  <div class="segmented row" id="wall-catalog" style="margin-top:6px">
-    <button data-wall-catalog="ours" class="active">From our voids</button>
-    <button data-wall-catalog="published">From published voids</button>
-  </div>
-  <div class="segmented row" id="wall-rule" style="margin-top:6px">
-    <button data-rule="flat" class="active">Flat (Laguerre)</button>
-    <button data-rule="soap">Soap (p ∝ 1/R)</button>
-    <button data-rule="expansion">Expansion push</button>
-  </div>
-  <label>Galaxy bias b <span class="value" id="bias-value"></span>
-    <input type="range" id="bias-slider" min="1" max="2" step="0.05" value="1.2"></label>
-  <p class="note" id="cut-note"></p>
-  <p class="experimental">"Soap" and "Expansion push" walls are experimental drawing methods, not measured walls.
-    Walls are worked out from the voids chosen above even when the void spheres are switched off.</p>
+  <p class="note" id="cut-unavailable-note" hidden>The section cut is off while a void is selected in the Void Explorer.</p>
 
-  <details id="foam-panel">
-    <summary>Foam tests: Plateau's laws and Weaire–Phelan</summary>
-    <p class="note">Voids treated as foam cells whose walls are the bisector planes between void centres (a Voronoi
-      tessellation), compared with random points and with Kelvin's and Weaire–Phelan's foams (flat-walled versions).</p>
-    <table class="foam-table" id="foam-table"></table>
-    <p class="note" id="foam-legend"></p>
-    <p class="note">Angles where three walls meet along an edge (Plateau: 120°):</p>
-    <canvas class="foam-chart" id="foam-dihedral-chart" width="560" height="260"></canvas>
-    <p class="note">Angles between edges meeting at a corner (Plateau: 109.47°):</p>
-    <canvas class="foam-chart" id="foam-vertex-chart" width="560" height="260"></canvas>
-    <p class="note" id="foam-summary"></p>
+  <details class="explorer" id="void-explorer" open>
+    <summary>Void Explorer</summary>
+
+    <h3>Zoom in on one void</h3>
+    <select id="void-select"></select>
+    <div class="row" style="margin-top:6px">
+      <button class="small" id="void-leave" disabled>Back to the whole map</button>
+      <button class="small" id="void-recentre" disabled>Re-centre the view</button>
+    </div>
+    <p class="note" id="void-selection-note">Choose a void to zoom in on it.</p>
+    <div id="void-view-controls" class="unavailable">
+      <label>Galaxies within the maximal sphere + <span class="value" id="void-margin-value"></span>
+        <input type="range" id="void-margin" min="10" max="100" step="5" value="50"></label>
+      <label><input type="checkbox" id="void-show-maximal" checked> Show its maximal sphere</label>
+      <p class="note" style="margin-bottom:2px">Bubble walls around it:</p>
+      <div class="segmented row" id="void-wall-mode">
+        <button data-void-walls="off">Off</button>
+        <button data-void-walls="crystal" class="active">Its crystal (own cell)</button>
+        <button data-void-walls="region">All walls nearby</button>
+      </div>
+      <label><input type="checkbox" id="void-clocks" checked> Proper clocks at the crystal's corners and centre</label>
+      <div class="segmented row" id="clock-reference">
+        <button data-clock-reference="local" class="active">Local: region's tilt removed</button>
+        <button data-clock-reference="cosmic">Cosmic mean</button>
+      </div>
+      <label>Cosmic time elapsed <span class="value" id="clock-time-value"></span>
+        <input type="range" id="clock-time" min="0" max="13.8" step="0.05" value="13.8"></label>
+      <div class="row"><button class="small" id="clock-play">▶ Run the clocks</button></div>
+      <label><input type="checkbox" id="void-galaxy-arrows"> Galaxy peculiar velocities (linear theory)</label>
+      <label><input type="checkbox" id="void-arrows-relative" checked> …relative to the void centre's own motion</label>
+      <p class="note" id="void-explore-note"></p>
+    </div>
+
+    <h3>Wall drawing rule</h3>
+    <div class="segmented row" id="wall-rule">
+      <button data-rule="flat" class="active">Flat (Laguerre)</button>
+      <button data-rule="soap">Soap (p ∝ 1/R)</button>
+      <button data-rule="expansion">Expansion push</button>
+    </div>
+    <div class="segmented row" id="wall-catalog" style="margin-top:6px">
+      <button data-wall-catalog="ours" class="active">From our voids</button>
+      <button data-wall-catalog="published">From published voids</button>
+    </div>
+    <p class="experimental">"Soap" and "Expansion push" walls are experimental drawing methods, not measured walls.
+      Walls are worked out from the chosen voids even when the void spheres are switched off.</p>
+
+    <h3>Walls and flows on the section cut</h3>
+    <div class="segmented row" id="wall-mode">
+      <button data-mode="off" class="active">No walls</button>
+      <button data-mode="plane">Walls on the cut</button>
+      <button data-mode="foam">3D foam in the slab</button>
+    </div>
+    <label><input type="checkbox" id="cut-arrows"> Void outflow arrows on the cut (linear theory)</label>
+    <label><input type="checkbox" id="cut-relative" checked> Arrows relative to the cut's average flow</label>
+    <p class="note" id="cut-note"></p>
+
+    <h3>Galaxy bias</h3>
+    <label>b <span class="value" id="bias-value"></span>
+      <input type="range" id="bias-slider" min="1" max="2" step="0.05" value="1.2"></label>
+
+    <h3>Void spheres (sphere-fitting)</h3>
+    <div class="segmented row" id="void-catalog">
+      <button data-catalog="off" class="active">Off</button>
+      <button data-catalog="ours">Ours</button>
+      <button data-catalog="published">Published (2023)</button>
+      <button data-catalog="both">Both</button>
+    </div>
+    <div class="segmented row" id="void-shape" style="margin-top:6px">
+      <button data-shape="maximal" class="active">Maximal spheres</button>
+      <button data-shape="holes">Whole voids</button>
+    </div>
+    <p class="note" id="void-catalog-note"></p>
+    <label><input type="checkbox" id="show-published-voids" checked> Boötes Void as published (Kirshner et al. 1987)</label>
+
+    <h3>Density contrast (SDSS)</h3>
+    <div class="segmented row" id="density-tier">
+      <button data-tier="off" class="active">Off</button>
+      <button data-tier="detailed">Detailed, z &lt; 0.114</button>
+      <button data-tier="deep">Large-scale, z &lt; 0.24</button>
+    </div>
+    <label>Void surface where δ &lt; <span class="value" id="threshold-value"></span>
+      <input type="range" id="threshold-slider" min="-0.9" max="-0.3" step="0.05" value="-0.6"></label>
+    <p class="note" id="density-note">δ = n/n̄ − 1 compares the local number of luminous SDSS galaxies with the average.
+      Blue surfaces enclose regions emptier than the threshold.</p>
+
+    <details id="foam-panel">
+      <summary>Foam tests: Plateau's laws and Weaire–Phelan</summary>
+      <p class="note">Voids treated as foam cells whose walls are the bisector planes between void centres (a Voronoi
+        tessellation), compared with random points and with Kelvin's and Weaire–Phelan's foams (flat-walled versions).</p>
+      <table class="foam-table" id="foam-table"></table>
+      <p class="note" id="foam-legend"></p>
+      <p class="note">Angles where three walls meet along an edge (Plateau: 120°):</p>
+      <canvas class="foam-chart" id="foam-dihedral-chart" width="560" height="260"></canvas>
+      <p class="note">Angles between edges meeting at a corner (Plateau: 109.47°):</p>
+      <canvas class="foam-chart" id="foam-vertex-chart" width="560" height="260"></canvas>
+      <p class="note" id="foam-summary"></p>
+    </details>
   </details>
-
-  <h2>Density contrast (SDSS)</h2>
-  <div class="segmented row" id="density-tier">
-    <button data-tier="off" class="active">Off</button>
-    <button data-tier="detailed">Detailed, z &lt; 0.114</button>
-    <button data-tier="deep">Large-scale, z &lt; 0.24</button>
-  </div>
-  <label>Void surface where δ &lt; <span class="value" id="threshold-value"></span>
-    <input type="range" id="threshold-slider" min="-0.9" max="-0.3" step="0.05" value="-0.6"></label>
-  <label><input type="checkbox" id="show-galaxies" checked> Show galaxies</label>
-  <p class="note" id="density-note">δ = n/n̄ − 1 compares the local number of luminous SDSS galaxies with the average.
-    Blue surfaces enclose regions emptier than the threshold.</p>
 
   <h2>Display</h2>
   <div class="segmented row" id="color-mode">
     <button data-color="velocity" class="active">Color by cz</button>
     <button data-color="magnitude">Color by brightness</button>
     <button data-color="survey">Color by survey</button>
+    <button data-color="mass">Color by stellar mass</button>
+    <button data-color="propertime">Color by clock rate</button>
   </div>
   <div id="legend-bar"></div>
   <div class="legend-labels" id="legend-labels"></div>
@@ -224,6 +273,7 @@
     <button data-units="mpc" class="active">Mpc</button>
     <button data-units="mly">Million light-years</button>
   </div>
+  <label><input type="checkbox" id="show-galaxies" checked> Show galaxies</label>
   <label>Point size <span class="value" id="size-value"></span>
     <input type="range" id="size-slider" min="1" max="6" step="0.5" value="2"></label>
   <div class="row">
@@ -336,6 +386,29 @@
         The mean angle where three walls meet is always 120°, so what matters is the spread. Checks: Kelvin gives exactly 14
         faces, Weaire–Phelan 13.51 (exact 13.5), random points 15.51 (theory 48π²/35 + 2 ≈ 15.54). Only cells at least two
         mean spacings inside the survey are counted.</p>
+      <p><b>Clocks and the gravitational potential.</b> In a perturbed expanding universe (weak field, Newtonian gauge)
+        the metric is ds² = −(1 + 2Φ/c²) c² dt² + a²(1 − 2Φ/c²) dx², with Φ from Poisson's equation
+        ∇²Φ = (3/2) Ω<sub>m</sub> H₀² δ<sub>m</sub>. A clock carried by matter moving with peculiar velocity v ticks at</p>
+      <div class="tex" data-tex="\frac{d\tau}{dt} \approx 1 + \frac{\Phi}{c^2} - \frac{v^2}{2c^2}"></div>
+      <p>relative to cosmic time t, the time of a clock at rest where the density is average (Φ = 0). Voids are potential
+        hills (Φ &gt; 0), so their clocks run slightly fast; clusters are wells, so theirs run slow. Φ is computed from the
+        SDSS density field by <code>data/build_void_physics.py</code> (Fourier solution; check: its Laplacian matches
+        (3/2) Ω<sub>m</sub> H₀² δ with slope 0.991, r = 0.9999), divided by the galaxy bias b. The effect is tiny,
+        tens of parts per million, about half a million years over the age of the universe. Assumptions: Φ is held at
+        today's value (in linear theory it changes slowly once dark energy dominates, so the "elapsed" totals are
+        indicative); the zero point is the average over the survey box; v is the linear-theory flow at the clock.
+        The Explorer's clock dials turn once per million years of lead or lag. This is standard perturbation theory, not the
+        "timescape" proposal (Wiltshire 2007), which argues the void–wall clock difference is far larger and drives
+        apparent acceleration; this page does not model that.</p>
+      <p><b>Galaxy velocities</b> in the Explorer are the linear-theory flow at each galaxy's position, predicted from the
+        density field, not measured: these redshift surveys measure only the total redshift, which mixes the galaxy's
+        distance and its line-of-sight motion.</p>
+      <p><b>Stellar masses</b> (SDSS only) are the MPA–JHU estimates (Kauffmann et al. 2003; Brinchmann et al. 2004;
+        Salim et al. 2007), from fits to the galaxies' photometry, Kroupa initial mass function, typical uncertainty ±0.1 dex.
+        Galaxies from the other surveys have no mass estimate here and are drawn grey.</p>
+      <p><b>The Void Explorer's crystal</b> is the selected void's own cell under the chosen wall rule: the walls it shares
+        with each neighbouring void, worked out on a 3D grid (about 2 Mpc) around it, inside the SDSS volume. Its corners
+        are the points where four voids meet (Plateau's vertices in a foam).</p>
       <p><b>The Boötes Void</b> is drawn as published by Kirshner, Oemler, Schechter &amp; Shectman (1987):
         "a large, roughly spherical void of radius 62 Mpc" centred at 14h50m, +46°, v = 15,500 km/s.
         The abstract states neither the epoch nor H₀. The map assumes B1950 (converted to J2000: 222.95°, +45.80°) and
@@ -374,6 +447,8 @@
     <dt>Hubble-law dist.</dt><dd id="readout-hubble"></dd>
     <dt>Light left</dt><dd id="readout-lookback"></dd>
     <dt>Magnitude</dt><dd id="readout-magnitude"></dd>
+    <dt>Stellar mass</dt><dd id="readout-mass"></dd>
+    <dt>Clock rate</dt><dd id="readout-clock"></dd>
   </dl>
 </section>
 
@@ -500,6 +575,14 @@ const PhysicsCore = {
     return -hubble * beta * radius * meanContrast / 3;
   },
 
+  /**
+   * Fractional clock-rate offset from cosmic time, dτ/dt − 1 ≈ Φ/c² − v²/(2c²) (weak field, slow motion):
+   * the gravitational term from the local potential and the special-relativistic term from peculiar velocity.
+   */
+  properTimeRateOffset(potentialOverCSquared, speedKmPerS) {
+    return potentialOverCSquared - (speedKmPerS / PhysicsConstants.speedOfLightKmPerS) ** 2 / 2;
+  },
+
   /** A distance given in h⁻¹ Mpc (h = H₀ / 100 km/s/Mpc), converted to Mpc for the given H₀. */
   hInverseMegaparsecsToMpc(distanceHInverseMpc, hubbleConstant) {
     return distanceHInverseMpc / (hubbleConstant / 100);
@@ -591,6 +674,10 @@ const PhysicsSelfTests = [
     expected: 0.57091575, relativeTolerance: 2e-4, refKey: "cosmology.growth_rate_f_z0p08", source: "Astropy Planck18 Om(z); Linder (2005)" },
   { name: "Spherical outflow: R = 20 h⁻¹ Mpc, Δ = −0.8, β = 0.5 gives 266.67 km/s", actual: () => PhysicsCore.sphericalOutflowVelocity(20, -0.8, 0.5),
     expected: 266.6666667, relativeTolerance: 1e-9, source: "Peebles (1980), linear theory: v = −⅓ H f R Δ" },
+  { name: "Clock rate offset: Φ/c² = 1e−5, v = 300 km/s gives 9.499308e−6", actual: () => PhysicsCore.properTimeRateOffset(1e-5, 300),
+    expected: 9.4993078e-6, relativeTolerance: 1e-7, source: "Weak-field metric, dτ/dt ≈ 1 + Φ/c² − v²/2c²" },
+  { name: "Clock rate offset: at rest in a potential well Φ/c² = −2e−5 runs slow by 2e−5", actual: () => PhysicsCore.properTimeRateOffset(-2e-5, 0),
+    expected: -2e-5, relativeTolerance: 1e-12, source: "Gravitational time dilation, weak field" },
   { name: "North celestial pole maps to +y", actual: () => PhysicsCore.equatorialToScene(123, 90, 1)[1],
     expected: 1, relativeTolerance: 1e-12, source: "Definition of the scene frame" },
   { name: "RA 6h on the equator maps to −z", actual: () => PhysicsCore.equatorialToScene(90, 0, 1)[2],
@@ -611,6 +698,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 
 // ===== Settings and state =====
 
@@ -649,12 +739,15 @@ function decodePackedSurvey(packed) {
     offset += count * byteSizes[column.type];
   }
   const magnitude = new Float32Array(count);
+  const logMass = new Float32Array(count);
   for (let index = 0; index < count; index++) {
     const millimagnitudes = columns.rMillimagnitudes[index];
     magnitude[index] = millimagnitudes === 0 ? NaN : millimagnitudes / 1000;
+    const massMilli = columns.logMassMilli ? columns.logMassMilli[index] : 0;
+    logMass[index] = massMilli === 0 ? NaN : massMilli / 1000;
   }
   return { names: null, raDegrees: columns.raDegrees, decDegrees: columns.decDegrees,
-    czKmPerS: columns.czKmPerS, magnitude };
+    czKmPerS: columns.czKmPerS, magnitude, logMass };
 }
 
 // Each survey: its data, the c it used to turn z into cz, and its magnitude band and limit.
@@ -678,7 +771,6 @@ const viewState = {
   sample: "all",
   maximumVelocity: INITIAL_MAXIMUM_VELOCITY,
   showPublishedVoids: true,
-  focusVoidIndex: -1,     // index into PUBLISHED_VOIDS when only galaxies around one void are shown
   colorMode: "velocity",
   units: "mpc",
   pointSize: 2,
@@ -692,7 +784,7 @@ function combineSurveys() {
   const catalog = {
     names: [],                                // only for surveys that store names; see galaxyName()
     raDegrees: new Float64Array(total), decDegrees: new Float64Array(total),
-    czKmPerS: new Int32Array(total), magnitude: new Float32Array(total),
+    czKmPerS: new Int32Array(total), magnitude: new Float32Array(total), logMass: new Float32Array(total),
     surveyIndex: new Uint8Array(total), in1986Slice: new Uint8Array(total),
   };
   let catalogIndex = 0;
@@ -704,6 +796,7 @@ function combineSurveys() {
       catalog.decDegrees[catalogIndex] = data.decDegrees[index];
       catalog.czKmPerS[catalogIndex] = data.czKmPerS[index];
       catalog.magnitude[catalogIndex] = data.magnitude[index] ?? NaN;
+      catalog.logMass[catalogIndex] = data.logMass ? data.logMass[index] : NaN;
       catalog.surveyIndex[catalogIndex] = surveyIndex;
       catalog.in1986Slice[catalogIndex] = data.in1986Slice ? data.in1986Slice[index] : 0;
     }
@@ -771,7 +864,7 @@ function isGalaxyVisible(index) {
     case "sdss": if (galaxyCatalog.surveyIndex[index] !== SDSS_SURVEY_INDEX) return false; break;
     case "slice": if (galaxyCatalog.in1986Slice[index] !== 1) return false; break;
   }
-  return viewState.focusVoidIndex < 0 || isNearFocusedVoid(index);
+  return !voidSelection.active || isNearSelectedVoid(index);
 }
 
 function findCatalogIndex(catalogName) {
@@ -801,9 +894,34 @@ function velocityColorFraction(czKmPerS) {
     / Math.log(viewState.maximumVelocity / LOG_COLOR_MINIMUM_VELOCITY);
 }
 
+const NO_DATA_COLOR = new THREE.Color("#4a4f5c");
+const MASS_COLOR_RANGE = [9, 11.5];            // log10 M*/M☉
+// ± this rate offset is fully blue (fast) or red (slow); set from the galaxies shown (see updateClockColorScale).
+const clockColorScale = { limitPpm: 20 };
+const FAST_CLOCK_COLOR = new THREE.Color("#4f8dff");
+const SLOW_CLOCK_COLOR = new THREE.Color("#ff6b4a");
+const AVERAGE_CLOCK_COLOR = new THREE.Color("#e8e8e8");
+
+function divergingClockColor(fraction, target) {
+  const clamped = Math.max(-1, Math.min(1, fraction));
+  return clamped >= 0
+    ? target.copy(AVERAGE_CLOCK_COLOR).lerp(FAST_CLOCK_COLOR, clamped)
+    : target.copy(AVERAGE_CLOCK_COLOR).lerp(SLOW_CLOCK_COLOR, -clamped);
+}
+
 function colorForGalaxy(index, target) {
   const survey = SURVEYS[galaxyCatalog.surveyIndex[index]];
   if (viewState.colorMode === "survey") return target.copy(survey.color);
+  if (viewState.colorMode === "mass") {
+    const logMass = galaxyCatalog.logMass[index];
+    if (!Number.isFinite(logMass)) return target.copy(NO_DATA_COLOR);
+    return colorForFraction((logMass - MASS_COLOR_RANGE[0]) / (MASS_COLOR_RANGE[1] - MASS_COLOR_RANGE[0]), target);
+  }
+  if (viewState.colorMode === "propertime") {
+    const offset = galaxyClockOffset(index);
+    if (!Number.isFinite(offset)) return target.copy(NO_DATA_COLOR);
+    return divergingClockColor(offset * 1e6 / clockColorScale.limitPpm, target);
+  }
   if (viewState.colorMode === "velocity") {
     return colorForFraction(velocityColorFraction(galaxyCatalog.czKmPerS[index]), target);
   }
@@ -828,6 +946,14 @@ function updateLegend() {
   if (viewState.colorMode === "survey") {
     legendBar.style.background = surveyLegendGradient();
     labels = SURVEYS.map((survey) => survey.label);
+  } else if (viewState.colorMode === "propertime") {
+    legendBar.style.background = `linear-gradient(to right, #${SLOW_CLOCK_COLOR.getHexString()}, #${AVERAGE_CLOCK_COLOR.getHexString()}, #${FAST_CLOCK_COLOR.getHexString()})`;
+    const limit = clockColorScale.limitPpm < 10 ? clockColorScale.limitPpm.toFixed(1) : Math.round(clockColorScale.limitPpm);
+    labels = [`slow −${limit} ppm`, activeClockReference() ? "region's average" : "cosmic time", `fast +${limit} ppm (grey: no data)`];
+  } else if (viewState.colorMode === "mass") {
+    legendBar.style.background =
+      `linear-gradient(to right, ${COLOR_STOPS.map((color) => "#" + color.getHexString()).join(", ")})`;
+    labels = [`log M* = ${MASS_COLOR_RANGE[0]}`, `${MASS_COLOR_RANGE[1]} (SDSS only; others grey)`];
   } else {
     legendBar.style.background =
       `linear-gradient(to right, ${COLOR_STOPS.map((color) => "#" + color.getHexString()).join(", ")})`;
@@ -966,11 +1092,28 @@ function formatLookbackTime(lookbackMyr) {
 
 const reusableColor = new THREE.Color();
 
+/**
+ * Sets the clock-colour scale to the 95th percentile of |offset| among the galaxies shown (from up to 20,000 of
+ * them), so the colours use their full range whether the reference is local (a few ppm) or cosmic (tens of ppm).
+ */
+function updateClockColorScale() {
+  const stride = Math.max(1, Math.floor(visibleGalaxyIndices.length / 20000));
+  const magnitudes = [];
+  for (let pointIndex = 0; pointIndex < visibleGalaxyIndices.length; pointIndex += stride) {
+    const offset = galaxyClockOffset(visibleGalaxyIndices[pointIndex]);
+    if (Number.isFinite(offset)) magnitudes.push(Math.abs(offset) * 1e6);
+  }
+  if (!magnitudes.length) return;
+  magnitudes.sort((a, b) => a - b);
+  clockColorScale.limitPpm = Math.max(0.5, magnitudes[Math.floor(0.95 * (magnitudes.length - 1))]);
+}
+
 function rebuildGeometry() {
   const chosen = new Int32Array(galaxyCount);
   let visibleCount = 0;
   for (let index = 0; index < galaxyCount; index++) if (isGalaxyVisible(index)) chosen[visibleCount++] = index;
   visibleGalaxyIndices = chosen.slice(0, visibleCount);
+  if (viewState.colorMode === "propertime") { updateClockColorScale(); updateLegend(); }
 
   const positions = new Float32Array(visibleCount * 3);
   const colors = new Float32Array(visibleCount * 3);
@@ -1016,6 +1159,14 @@ function refreshEverything() {
   if (typeof updateDensityView === "function" && densityState.tierKey !== "off") updateDensityView();
   if (typeof updateVoidCatalogView === "function") updateVoidCatalogView();
   if (typeof rebuildCutLayers === "function" && cutState.enabled) updateCut();
+  if (typeof rebuildSelectionView === "function" && voidSelection.active) {
+    const previousCentre = voidSelection.centre.clone();
+    rebuildSelectionView();
+    const shift = voidSelection.centre.clone().sub(previousCentre);
+    camera.position.add(shift);
+    controls.target.add(shift);
+    controls.update();
+  }
   rebuildGeometry();
   updateLabelsAndRings();
   updateLegend();
@@ -1049,6 +1200,12 @@ function showReadout(index) {
     `${formatDistance(hubbleDistance)} (${(((hubbleDistance - lcdmDistance) / lcdmDistance) * 100).toFixed(2)}%)${hubbleLawNote}`;
   document.getElementById("readout-lookback").textContent =
     formatLookbackTime(PhysicsCore.lookbackTimeMyr(redshift, viewState.hubbleConstant));
+  const logMass = galaxyCatalog.logMass[index];
+  document.getElementById("readout-mass").textContent = Number.isFinite(logMass)
+    ? `10^${logMass.toFixed(2)} M☉ (MPA–JHU)` : "— (SDSS only)";
+  const clockOffset = galaxyClockOffset(index);
+  document.getElementById("readout-clock").textContent = Number.isFinite(clockOffset)
+    ? `${clockOffset >= 0 ? "+" : ""}${(clockOffset * 1e6).toFixed(1)} ppm vs cosmic time` : "— (outside SDSS field)";
   document.getElementById("readout-magnitude").textContent = Number.isFinite(magnitude)
     ? `${magnitude.toFixed(2)} (${SURVEYS[galaxyCatalog.surveyIndex[index]].magnitudeBand})` : "—";
 
@@ -1101,11 +1258,6 @@ function handlePendingPointer() {
 
 // ===== Published voids =====
 
-// When focusing on a void, show a slice through its centre, facing the camera: galaxies within this many
-// void radii of the centre in the slice's plane, and within ± this fraction of a radius of the plane.
-// A slice (rather than a ball) keeps galaxies in front of and behind the void from filling it in on screen.
-const VOID_FOCUS_RADIUS_FACTOR = 2.5;
-const VOID_FOCUS_SLICE_HALF_THICKNESS = 0.3;
 const VOID_MARKER_COLOR = 0xffffff;
 
 const voidMarkers = PUBLISHED_VOIDS.map((publishedVoid) => {
@@ -1117,7 +1269,7 @@ const voidMarkers = PUBLISHED_VOIDS.map((publishedVoid) => {
   const label = makeLabel(`${publishedVoid.name} (Kirshner et al. 1987)`);
   group.add(label);
   scene.add(group);
-  return { publishedVoid, group, sphere, label, centre: new THREE.Vector3(), radiusMpc: 0, sliceNormal: new THREE.Vector3() };
+  return { publishedVoid, group, sphere, label, centre: new THREE.Vector3(), radiusMpc: 0 };
 });
 
 /** Places each void sphere for the current distance model and H₀ (radii are stored in h⁻¹ Mpc). */
@@ -1133,51 +1285,9 @@ function updateVoidMarkers() {
     marker.sphere.scale.setScalar(marker.radiusMpc);
     marker.label.position.set(0, marker.radiusMpc * 1.1, 0);
     marker.group.visible = viewState.showPublishedVoids;
+    // CSS2DRenderer only looks at a label's own visibility, not its parent's, so hide the label too.
+    marker.label.visible = viewState.showPublishedVoids;
   }
-}
-
-function isNearFocusedVoid(index) {
-  const marker = voidMarkers[viewState.focusVoidIndex];
-  const dx = galaxyScenePositions[index * 3] - marker.centre.x;
-  const dy = galaxyScenePositions[index * 3 + 1] - marker.centre.y;
-  const dz = galaxyScenePositions[index * 3 + 2] - marker.centre.z;
-  const distanceFromPlane = dx * marker.sliceNormal.x + dy * marker.sliceNormal.y + dz * marker.sliceNormal.z;
-  return Math.abs(distanceFromPlane) < VOID_FOCUS_SLICE_HALF_THICKNESS * marker.radiusMpc
-    && dx * dx + dy * dy + dz * dz < (VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc) ** 2;
-}
-
-/** Shows only the galaxies around one void and points the camera at it; calling again returns to the full map. */
-function toggleVoidFocus(voidIndex) {
-  const button = document.getElementById("focus-bootes");
-  if (viewState.focusVoidIndex === voidIndex) {
-    viewState.focusVoidIndex = -1;
-    button.textContent = "Focus on the Boötes Void";
-    rebuildGeometry();
-    updateLabelsAndRings();
-    updateDensityView();
-    updateVoidCatalogView();
-    viewFromSide();
-    return;
-  }
-  viewState.focusVoidIndex = voidIndex;
-  button.textContent = "Show the whole map";
-  const marker = voidMarkers[voidIndex];
-  // Make sure the velocity limit reaches past the far side of the focus region.
-  const farSideVelocity = marker.publishedVoid.czKmPerS + VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc * viewState.hubbleConstant * 1.1;
-  if (viewState.maximumVelocity < farSideVelocity) setMaximumVelocity(Math.ceil(farSideVelocity / 1000) * 1000);
-  // Look at the void from the side (across our line of sight, so redshift-space stretching runs
-  // across the screen), and cut the slice square-on to that view.
-  const outward = marker.centre.clone().normalize();
-  const sideways = new THREE.Vector3(0, 1, 0).cross(outward).normalize();
-  camera.up.set(0, 1, 0);
-  camera.position.copy(marker.centre).addScaledVector(sideways, 6 * marker.radiusMpc);
-  controls.target.copy(marker.centre);
-  controls.update();
-  marker.sliceNormal.copy(sideways);
-  rebuildGeometry();
-  updateLabelsAndRings();
-  updateDensityView();
-  updateVoidCatalogView();
 }
 
 // ===== Density field: void surfaces (surface nets) and a δ slice =====
@@ -1187,7 +1297,7 @@ const DENSITY_SLICE_PIXELS = 256;
 // Slice colours on ln(1 + δ): this value or beyond is fully blue (empty) or red (dense).
 const DENSITY_SLICE_COLOR_LIMIT = Math.log(4);
 
-const densityState = { tierKey: "off", threshold: -0.6, surface: null, slice: null };
+const densityState = { tierKey: "off", threshold: -0.6, surface: null };
 
 scene.add(new THREE.AmbientLight(0xffffff, 0.55));
 const headLight = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -1218,10 +1328,19 @@ function densityTier(key) {
  * joining the four cubes around that edge. Cells outside the survey count as "not void", so voids that reach
  * the survey edge are closed off there. Vertices are in h⁻¹ Mpc in scene axes; the mesh is scaled for H₀.
  */
-function buildVoidSurface(field, threshold) {
+function buildVoidSurface(field, threshold, region = null) {
   const { nx, ny, nz, bytes, deltaOfByte, origin, cell } = field;
   const values = new Float32Array(bytes.length);    // < 0 inside a void region
   for (let index = 0; index < bytes.length; index++) values[index] = bytes[index] === 0 ? 1 : deltaOfByte[bytes[index]] - threshold;
+  if (region) {
+    // Outside the region every cell counts as "not void", so surfaces close off at its boundary.
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+      const dx = origin[0] + (i + 0.5) * cell - region.centre[0];
+      const dy = origin[1] + (j + 0.5) * cell - region.centre[1];
+      const dz = origin[2] + (k + 0.5) * cell - region.centre[2];
+      if (dx * dx + dy * dy + dz * dz > region.radius ** 2) values[(i * ny + j) * nz + k] = 1;
+    }
+  }
   const valueAt = (i, j, k) => values[(i * ny + j) * nz + k];
 
   const cubeVertex = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
@@ -1311,37 +1430,6 @@ function sliceColor(delta) {
     : [255, 255 * (1 - scaled * 0.75), 255 * (1 - scaled * 0.8)];
 }
 
-/** A square of δ colours on the focus slice through the void, sampled from the active tier. */
-function buildDensitySlice(field, marker) {
-  const halfSize = VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc;
-  const normal = marker.sliceNormal.clone();
-  const axisV = new THREE.Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
-  const axisU = new THREE.Vector3().crossVectors(axisV, normal).normalize();
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = DENSITY_SLICE_PIXELS;
-  const context = canvas.getContext("2d");
-  const image = context.createImageData(DENSITY_SLICE_PIXELS, DENSITY_SLICE_PIXELS);
-  const point = new THREE.Vector3();
-  for (let row = 0; row < DENSITY_SLICE_PIXELS; row++) for (let column = 0; column < DENSITY_SLICE_PIXELS; column++) {
-    const u = ((column + 0.5) / DENSITY_SLICE_PIXELS * 2 - 1) * halfSize;
-    const v = (1 - (row + 0.5) / DENSITY_SLICE_PIXELS * 2) * halfSize;
-    point.copy(marker.centre).addScaledVector(axisU, u).addScaledVector(axisV, v);
-    const delta = densityContrastAtScenePoint(field, point);
-    const pixel = (row * DENSITY_SLICE_PIXELS + column) * 4;
-    if (Number.isNaN(delta)) { image.data[pixel + 3] = 0; continue; }
-    const [red, green, blue] = sliceColor(delta);
-    image.data.set([red, green, blue, 150], pixel);
-  }
-  context.putImageData(image, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * halfSize, 2 * halfSize),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-  plane.position.copy(marker.centre);
-  plane.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(axisU, axisV, normal));
-  return plane;
-}
-
 function disposeObject(object) {
   if (!object) return;
   for (const child of [...object.children]) if (child.geometry) { child.geometry.dispose(); child.material.dispose(); }
@@ -1351,50 +1439,23 @@ function disposeObject(object) {
   object.material.dispose();
 }
 
-/** Rebuilds what the density controls ask for: the void surface and, in void focus, the δ slice. */
+/** Rebuilds the density-contrast void surfaces (only around the selected void when one is selected). */
 function updateDensityView() {
   disposeObject(densityState.surface);
-  disposeObject(densityState.slice);
-  densityState.surface = densityState.slice = null;
+  densityState.surface = null;
   const active = densityState.tierKey !== "off" && viewState.distanceModel === "lcdm";
   document.getElementById("density-note").textContent = densityState.tierKey !== "off" && !active
     ? "The density field uses ΛCDM distances, so it's hidden in Hubble-law mode."
     : "δ = n/n̄ − 1 compares the local number of luminous SDSS galaxies with the average. Blue surfaces enclose regions emptier than the threshold."
-      + (viewState.focusVoidIndex >= 0 ? " The slice is coloured by δ: blue emptier, white average, red denser." : "");
+      + (voidSelection.active ? " Shown only around the selected void." : "");
   if (!active) { refreshClipping(); return; }
   const field = densityTier(densityState.tierKey);
-  densityState.surface = new THREE.Mesh(buildVoidSurface(field, densityState.threshold),
+  densityState.surface = new THREE.Mesh(buildVoidSurface(field, densityState.threshold, selectedRegionHInverse()),
     new THREE.MeshLambertMaterial({ color: VOID_SURFACE_COLOR, transparent: true, opacity: 0.3,
       side: THREE.DoubleSide, depthWrite: false }));
   densityState.surface.scale.setScalar(100 / viewState.hubbleConstant);   // h⁻¹ Mpc → Mpc
   scene.add(densityState.surface);
-  if (viewState.focusVoidIndex >= 0) {
-    const marker = voidMarkers[viewState.focusVoidIndex];
-    densityState.slice = buildDensitySlice(field, marker);
-    scene.add(densityState.slice);
-  }
   refreshClipping();
-}
-
-/** Six planes bounding the focus slab: ± the slice's half-thickness along its normal, ± its half-size across. */
-function focusSlabClippingPlanes(marker) {
-  const normal = marker.sliceNormal.clone();
-  const axisV = new THREE.Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
-  const axisU = new THREE.Vector3().crossVectors(axisV, normal).normalize();
-  const planes = [];
-  const halfExtents = [
-    [normal, VOID_FOCUS_SLICE_HALF_THICKNESS * marker.radiusMpc],
-    [axisU, VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc],
-    [axisV, VOID_FOCUS_RADIUS_FACTOR * marker.radiusMpc],
-  ];
-  for (const [axis, halfExtent] of halfExtents) {
-    for (const sign of [1, -1]) {
-      // A plane keeps points where n·p + constant ≥ 0; here that is sign·axis·(p − centre) ≥ −halfExtent.
-      const planeNormal = axis.clone().multiplyScalar(sign);
-      planes.push(new THREE.Plane(planeNormal, -planeNormal.dot(marker.centre) + halfExtent));
-    }
-  }
-  return planes;
 }
 
 // ===== Void catalogs (sphere-fitting) =====
@@ -1454,7 +1515,7 @@ function updateVoidCatalogView() {
   }
   voidCatalogState.meshes = [];
   describeVoidCatalogs();
-  if (voidCatalogState.catalog === "off" || viewState.distanceModel !== "lcdm") return;
+  if (voidCatalogState.catalog === "off" || viewState.distanceModel !== "lcdm" || voidSelection.active) { refreshClipping(); return; }
   const keys = voidCatalogState.catalog === "both" ? ["ours", "published"] : [voidCatalogState.catalog];
   for (const key of keys) {
     const mesh = buildVoidCatalogMesh(key);
@@ -1473,7 +1534,7 @@ function updateVoidCatalogView() {
  */
 function refreshClipping() {
   const cut = cutState.enabled ? cutState.planes : [];
-  const focus = viewState.focusVoidIndex >= 0 ? focusSlabClippingPlanes(voidMarkers[viewState.focusVoidIndex]) : [];
+  const focus = [];
   const setPlanes = (material, planes) => {
     material.clippingPlanes = planes.length ? planes : null;
     material.needsUpdate = true;
@@ -1625,6 +1686,11 @@ function wallCatalogKey() {
 
 /** Voids of a catalog in scene Mpc, with effective radius and outflow speed, near the cut. */
 function voidsNearCut(catalogKey, reach) {
+  return voidEntries(catalogKey, (centre) => Math.abs(centre.dot(cutState.normal) - cutState.offset) <= reach);
+}
+
+/** Voids of a catalog in scene Mpc (centre, effective radius, outflow "push", catalog index) whose centre passes keep(). */
+function voidEntries(catalogKey, keep) {
   const catalog = VOID_CATALOGS[catalogKey];
   const outflow = VOID_PHYSICS.outflow[catalogKey].perUnitBeta;
   const toMpc = 100 / viewState.hubbleConstant;
@@ -1634,7 +1700,7 @@ function voidsNearCut(catalogKey, reach) {
   for (let index = 0; index < catalog.maximal.radius.length; index++) {
     const centre = new THREE.Vector3(...PhysicsCore.equatorialCartesianToScene(
       catalog.maximal.x[index], catalog.maximal.y[index], catalog.maximal.z[index])).multiplyScalar(toMpc);
-    if (Math.abs(centre.dot(cutState.normal) - cutState.offset) > reach) continue;
+    if (!keep(centre)) continue;
     const radius = catalog.maximal.effectiveRadius[index] * toMpc;
     // Missing or non-positive outflow (void at the survey edge or not expanding): fall back to the typical value.
     const push = outflow[index] !== null && outflow[index] > 0 ? outflow[index] : medianOutflow;
@@ -1762,45 +1828,39 @@ const FOAM_MINIMUM_VOXEL_MPC = 1.5;
 const FOAM_TILE_VOXELS = 16;            // voxels per side of the in-plane tiles used to shortlist voids
 const FOAM_CANDIDATE_REACH_MPC = 110;   // a void farther than this from a tile can't win any of its voxels
 const FOAM_JUNCTION_COLOR = "#ffd27a";   // where three or more voids meet (a foam's "Plateau borders")
+const FOAM_CORNER_MERGE_VOXELS = 3;      // cubes this close where four voids meet are one crystal corner
 
 /**
- * Bubble walls in 3D: the slab is filled with voxels, each voxel goes to the void with the lowest wall score
- * (the same rule as on the cut), and smooth surfaces are built where neighbouring voxels belong to different
- * voids ("surface nets" with several labels). Along each grid edge between voids a and b, the crossing point is
- * where score_a = score_b, found by linear interpolation, so the walls sit where the rule puts them.
- * Voxels outside the SDSS volume the voids came from belong to no void, and no wall is drawn next to them.
+ * Bubble walls in 3D on a box of voxels: each voxel goes to the void with the lowest wall score (the chosen
+ * rule), and smooth surfaces are built where neighbouring voxels belong to different voids ("surface nets" with
+ * one label per void). Along each grid edge between voids a and b the crossing is where score_a = score_b, by linear
+ * interpolation, so walls sit where the rule puts them. Voxels where includePoint() is false belong to no void.
+ *
+ * box: { origin, axes: [a, b, c] (unit vectors), counts: [n0, n1, n2], voxel (Mpc) }
+ * options: { voids, includePoint, crystalLabel (or −1), crystalOnly, clippingPlanes }
+ * Returns { mesh, corners } — corners: points where four or more voids meet on the crystal (crystalLabel's cell).
  */
-function buildFoamWalls() {
-  const { axisU, axisV } = cutAxes();
-  const normal = cutState.normal;
-  const halfSize = cutHalfSize();
-  const halfThickness = cutState.thickness / 2;
-  const voxel = Math.max(FOAM_MINIMUM_VOXEL_MPC, Math.cbrt((2 * halfSize) ** 2 * (2 * halfThickness) / FOAM_MAXIMUM_VOXELS));
-  const nu = Math.ceil((2 * halfSize) / voxel) + 1;
-  const nv = nu;
-  const nw = Math.ceil((2 * halfThickness) / voxel) + 3;      // one extra layer each side; the cut planes trim them
-  const origin = cutCentre().addScaledVector(axisU, -halfSize).addScaledVector(axisV, -halfSize)
-    .addScaledVector(normal, -(halfThickness + voxel));
-  const positionOf = (i, j, k, target) => target.copy(origin)
-    .addScaledVector(axisU, i * voxel).addScaledVector(axisV, j * voxel).addScaledVector(normal, k * voxel);
-
-  const voids = voidsNearCut(wallCatalogKey(), halfThickness + FOAM_CANDIDATE_REACH_MPC + 100 * 100 / viewState.hubbleConstant);
-  if (!voids.length) return null;
-  const maskField = densityTier("detailed");
-  const labels = new Int32Array(nu * nv * nw).fill(-1);
-  const indexOf = (i, j, k) => (i * nv + j) * nw + k;
+function buildFoam(box, { voids, includePoint, crystalLabel = -1, crystalOnly = false, clippingPlanes = null }) {
+  const [axisA, axisB, axisC] = box.axes;
+  const [n0, n1, n2] = box.counts;
+  const voxel = box.voxel;
+  const positionOf = (i, j, k, target) => target.copy(box.origin)
+    .addScaledVector(axisA, i * voxel).addScaledVector(axisB, j * voxel).addScaledVector(axisC, k * voxel);
+  const labels = new Int32Array(n0 * n1 * n2).fill(-1);
+  const indexOf = (i, j, k) => (i * n1 + j) * n2 + k;
   const point = new THREE.Vector3();
 
   // Label voxels, tile by tile, testing only voids near each tile.
-  const tileReach = FOAM_TILE_VOXELS * voxel * Math.SQRT1_2 + halfThickness + FOAM_CANDIDATE_REACH_MPC;
-  for (let tileI = 0; tileI < nu; tileI += FOAM_TILE_VOXELS) for (let tileJ = 0; tileJ < nv; tileJ += FOAM_TILE_VOXELS) {
-    positionOf(tileI + FOAM_TILE_VOXELS / 2, tileJ + FOAM_TILE_VOXELS / 2, nw / 2, point);
+  const tile = FOAM_TILE_VOXELS;
+  const tileReach = tile * voxel * Math.sqrt(3) / 2 + FOAM_CANDIDATE_REACH_MPC;
+  for (let tileI = 0; tileI < n0; tileI += tile) for (let tileJ = 0; tileJ < n1; tileJ += tile) for (let tileK = 0; tileK < n2; tileK += tile) {
+    positionOf(Math.min(tileI + tile / 2, n0 / 2 + tileI), tileJ + tile / 2, tileK + tile / 2, point);
     const candidates = voids.filter((entry) => entry.centre.distanceTo(point) < tileReach + entry.radius);
     if (!candidates.length) continue;
-    for (let i = tileI; i < Math.min(nu, tileI + FOAM_TILE_VOXELS); i++) for (let j = tileJ; j < Math.min(nv, tileJ + FOAM_TILE_VOXELS); j++) {
-      for (let k = 0; k < nw; k++) {
+    for (let i = tileI; i < Math.min(n0, tileI + tile); i++) for (let j = tileJ; j < Math.min(n1, tileJ + tile); j++) {
+      for (let k = tileK; k < Math.min(n2, tileK + tile); k++) {
         positionOf(i, j, k, point);
-        if (Number.isNaN(densityContrastAtScenePoint(maskField, point))) continue;
+        if (!includePoint(point)) continue;
         let best = Infinity, bestIndex = -1;
         for (const entry of candidates) {
           const score = wallScore(cutState.wallRule, point.distanceToSquared(entry.centre), entry);
@@ -1824,16 +1884,17 @@ function buildFoamWalls() {
   };
   const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const cornerOffset = (corner) => [(corner >> 2) & 1, (corner >> 1) & 1, corner & 1];
-  const cubeVertex = new Int32Array((nu - 1) * (nv - 1) * (nw - 1)).fill(-1);
-  const cubeIndex = (i, j, k) => (i * (nv - 1) + j) * (nw - 1) + k;
+  const cubeVertex = new Int32Array((n0 - 1) * (n1 - 1) * (n2 - 1)).fill(-1);
+  const cubeIndex = (i, j, k) => (i * (n1 - 1) + j) * (n2 - 1) + k;
   const positions = [];
   const colors = [];
   const junctions = [];
+  const cornerCandidates = [];
   const sum = new THREE.Vector3();
   const crossingPoint = new THREE.Vector3();
   const cornerLabels = new Int32Array(8);
   const tint = new THREE.Color();
-  for (let i = 0; i < nu - 1; i++) for (let j = 0; j < nv - 1; j++) for (let k = 0; k < nw - 1; k++) {
+  for (let i = 0; i < n0 - 1; i++) for (let j = 0; j < n1 - 1; j++) for (let k = 0; k < n2 - 1; k++) {
     let first = -2, mixed = false;
     for (let corner = 0; corner < 8; corner++) {
       const [di, dj, dk] = cornerOffset(corner);
@@ -1853,7 +1914,11 @@ function buildFoamWalls() {
       const [bi, bj, bk] = cornerOffset(b);
       sum.add(crossing(i + ai, j + aj, k + ak, i + bi, j + bj, k + bk, labelA, labelB, crossingPoint));
       count++;
-      if (wallLabelA < 0) { wallLabelA = Math.min(labelA, labelB); wallLabelB = Math.max(labelA, labelB); }
+      // In crystal mode, tint each wall by the neighbour across it.
+      if (wallLabelA < 0 || labelA === crystalLabel || labelB === crystalLabel) {
+        wallLabelA = Math.min(labelA, labelB);
+        wallLabelB = Math.max(labelA, labelB);
+      }
     }
     if (!count) continue;
     sum.divideScalar(count);
@@ -1863,40 +1928,43 @@ function buildFoamWalls() {
     tint.setHSL(((wallLabelA * 0.618034 + wallLabelB * 0.414214) % 1), 0.45, 0.66);
     colors.push(tint.r, tint.g, tint.b);
     const distinct = new Set(Array.from(cornerLabels).filter((label) => label >= 0));
-    if (distinct.size >= 3) junctions.push(sum.x, sum.y, sum.z);
+    const onCrystal = crystalLabel < 0 || distinct.has(crystalLabel);
+    if (distinct.size >= 3 && (!crystalOnly || onCrystal)) junctions.push(sum.x, sum.y, sum.z);
+    if (distinct.size >= 4 && crystalLabel >= 0 && distinct.has(crystalLabel)) cornerCandidates.push(sum.clone());
   }
 
   // One quad for every grid edge whose two ends belong to different voids, joining the four cubes around it.
   const indices = [];
-  const addQuad = (a, b, c, d) => {
+  const addQuad = (here, there, a, b, c, d) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return;
+    if (crystalOnly && here !== crystalLabel && there !== crystalLabel) return;
     indices.push(a, b, c, a, c, d);
   };
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) for (let k = 0; k < nw; k++) {
+  for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) {
     const here = labels[indexOf(i, j, k)];
     if (here < 0) continue;
-    if (i < nu - 1 && j > 0 && k > 0) {
+    if (i < n0 - 1 && j > 0 && k > 0) {
       const there = labels[indexOf(i + 1, j, k)];
-      if (there >= 0 && there !== here) addQuad(cubeVertex[cubeIndex(i, j - 1, k - 1)], cubeVertex[cubeIndex(i, j, k - 1)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j - 1, k)]);
+      if (there >= 0 && there !== here) addQuad(here, there, cubeVertex[cubeIndex(i, j - 1, k - 1)], cubeVertex[cubeIndex(i, j, k - 1)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j - 1, k)]);
     }
-    if (j < nv - 1 && i > 0 && k > 0) {
+    if (j < n1 - 1 && i > 0 && k > 0) {
       const there = labels[indexOf(i, j + 1, k)];
-      if (there >= 0 && there !== here) addQuad(cubeVertex[cubeIndex(i - 1, j, k - 1)], cubeVertex[cubeIndex(i - 1, j, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j, k - 1)]);
+      if (there >= 0 && there !== here) addQuad(here, there, cubeVertex[cubeIndex(i - 1, j, k - 1)], cubeVertex[cubeIndex(i - 1, j, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i, j, k - 1)]);
     }
-    if (k < nw - 1 && i > 0 && j > 0) {
+    if (k < n2 - 1 && i > 0 && j > 0) {
       const there = labels[indexOf(i, j, k + 1)];
-      if (there >= 0 && there !== here) addQuad(cubeVertex[cubeIndex(i - 1, j - 1, k)], cubeVertex[cubeIndex(i, j - 1, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i - 1, j, k)]);
+      if (there >= 0 && there !== here) addQuad(here, there, cubeVertex[cubeIndex(i - 1, j - 1, k)], cubeVertex[cubeIndex(i, j - 1, k)], cubeVertex[cubeIndex(i, j, k)], cubeVertex[cubeIndex(i - 1, j, k)]);
     }
   }
-  if (!indices.length) return null;
+  if (!indices.length) return { mesh: null, corners: [] };
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.22,
-    side: THREE.DoubleSide, depthWrite: false }));
-  mesh.material.clippingPlanes = cutState.planes;
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true,
+    opacity: crystalOnly ? 0.3 : 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  if (clippingPlanes) mesh.material.clippingPlanes = clippingPlanes;
   mesh.userData.voxelMpc = voxel;
 
   // The foam's edges, where three or more voids meet, as points.
@@ -1904,8 +1972,35 @@ function buildFoamWalls() {
   junctionGeometry.setAttribute("position", new THREE.Float32BufferAttribute(junctions, 3));
   const junctionPoints = new THREE.Points(junctionGeometry, new THREE.PointsMaterial({ color: FOAM_JUNCTION_COLOR, size: 2.5,
     sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false }));
-  junctionPoints.material.clippingPlanes = cutState.planes;
+  if (clippingPlanes) junctionPoints.material.clippingPlanes = clippingPlanes;
   mesh.add(junctionPoints);
+
+  // Corners of the crystal: clusters of cubes where four or more voids meet, merged within a few voxels.
+  const corners = [];
+  for (const candidate of cornerCandidates) {
+    const existing = corners.find((corner) => corner.position.distanceTo(candidate) < FOAM_CORNER_MERGE_VOXELS * voxel);
+    if (existing) { existing.sum.add(candidate); existing.count++; existing.position.copy(existing.sum).divideScalar(existing.count); }
+    else corners.push({ sum: candidate.clone(), count: 1, position: candidate.clone() });
+  }
+  return { mesh, corners: corners.map((corner) => corner.position) };
+}
+
+/** The 3D foam through the section-cut slab. */
+function buildFoamWalls() {
+  const { axisU, axisV } = cutAxes();
+  const normal = cutState.normal;
+  const halfSize = cutHalfSize();
+  const halfThickness = cutState.thickness / 2;
+  const voxel = Math.max(FOAM_MINIMUM_VOXEL_MPC, Math.cbrt((2 * halfSize) ** 2 * (2 * halfThickness) / FOAM_MAXIMUM_VOXELS));
+  const counts = [Math.ceil((2 * halfSize) / voxel) + 1, Math.ceil((2 * halfSize) / voxel) + 1, Math.ceil((2 * halfThickness) / voxel) + 3];
+  const origin = cutCentre().addScaledVector(axisU, -halfSize).addScaledVector(axisV, -halfSize)
+    .addScaledVector(normal, -(halfThickness + voxel));       // one extra layer each side; the cut planes trim them
+  const voids = voidEntries(wallCatalogKey(), (centre) =>
+    Math.abs(centre.dot(normal) - cutState.offset) <= halfThickness + FOAM_CANDIDATE_REACH_MPC + 100 * 100 / viewState.hubbleConstant);
+  if (!voids.length) return null;
+  const maskField = densityTier("detailed");
+  const { mesh } = buildFoam({ origin, axes: [axisU, axisV, normal], counts, voxel }, {
+    voids, includePoint: (point) => !Number.isNaN(densityContrastAtScenePoint(maskField, point)), clippingPlanes: cutState.planes });
   return mesh;
 }
 
@@ -2054,6 +2149,511 @@ function showFoamPanel() {
   drawFoamChart("foam-vertex-chart", "vertexHistogram", VOID_PHYSICS.foam.bins.vertex, VOID_PHYSICS.foam.plateau.vertex);
 }
 
+// ===== Gravitational potential and clock rates =====
+
+function decodePotentialField(packed) {
+  const binary = atob(packed.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  const [nx, ny, nz] = packed.shape;
+  return { values: new Int16Array(bytes.buffer), nx, ny, nz, origin: packed.originHInverseMpc,
+    cell: packed.cellSizeHInverseMpc, step: packed.step };
+}
+const potentialField = decodePotentialField(VOID_PHYSICS.potential);
+
+/** Φ/c² for matter (galaxy potential divided by the bias b) at a scene point; NaN outside the SDSS field. */
+function potentialAtScenePoint(point) {
+  const field = potentialField;
+  const toHInverse = viewState.hubbleConstant / 100;
+  const equatorial = [point.x * toHInverse, -point.z * toHInverse, point.y * toHInverse];
+  const g = equatorial.map((value, axis) => (value - field.origin[axis]) / field.cell - 0.5);
+  const base = g.map(Math.floor);
+  const sizes = [field.nx, field.ny, field.nz];
+  if (base.some((value, axis) => value < 0 || value >= sizes[axis] - 1)) return NaN;
+  let total = 0;
+  for (let corner = 0; corner < 8; corner++) {
+    const offset = [(corner >> 2) & 1, (corner >> 1) & 1, corner & 1];
+    const value = field.values[((base[0] + offset[0]) * field.ny + base[1] + offset[1]) * field.nz + base[2] + offset[2]];
+    if (value === -32768) return NaN;
+    const weight = offset.reduce((product, bit, axis) => product * (bit ? g[axis] - base[axis] : 1 - (g[axis] - base[axis])), 1);
+    total += weight * value * field.step;
+  }
+  return total / cutState.bias;
+}
+
+/**
+ * Clock-rate offset (dτ/dt − 1) of matter at a scene point: potential plus its linear-theory peculiar speed.
+ * With a local reference (see fitLocalReference) the region's mean potential and uniform tilt, and its mean
+ * velocity, are removed first: by the equivalence principle a uniform pull and a shared drift can't be felt by
+ * clocks falling together, so what remains is the void's own potential hill.
+ */
+function clockOffsetAtScenePoint(point, reference = null) {
+  if (viewState.distanceModel !== "lcdm") return NaN;
+  let potential = potentialAtScenePoint(point);
+  const velocity = velocityAtScenePoint(point);
+  if (!Number.isFinite(potential) || !velocity) return NaN;
+  if (reference) {
+    const offset = point.clone().sub(reference.centre);
+    potential -= reference.mean + reference.gradient.dot(offset);
+    velocity.sub(reference.meanVelocity);
+  }
+  return PhysicsCore.properTimeRateOffset(potential, velocity.length() * currentBeta());
+}
+
+const LOCAL_REFERENCE_SAMPLES = 3000;
+
+/** Least-squares fit Φ ≈ mean + gradient·(x − centre) over the selected region, plus its mean velocity. */
+function fitLocalReference() {
+  const radius = selectedRegionRadiusMpc();
+  const centre = voidSelection.centre;
+  // Normal equations for 4 unknowns (mean, gx, gy, gz), from points spread evenly through the region.
+  const normal = Array.from({ length: 4 }, () => new Float64Array(4));
+  const right = new Float64Array(4);
+  const meanVelocity = new THREE.Vector3();
+  let used = 0;
+  const point = new THREE.Vector3();
+  for (let sample = 0; sample < LOCAL_REFERENCE_SAMPLES; sample++) {
+    // Golden-angle spiral in direction, cube root in radius: an even, repeatable spread through the ball.
+    const fraction = (sample + 0.5) / LOCAL_REFERENCE_SAMPLES;
+    const polar = Math.acos(1 - 2 * ((sample * 0.618034) % 1));
+    const azimuth = sample * 2.399963;
+    const r = radius * Math.cbrt(fraction);
+    point.set(r * Math.sin(polar) * Math.cos(azimuth), r * Math.cos(polar), r * Math.sin(polar) * Math.sin(azimuth)).add(centre);
+    const potential = potentialAtScenePoint(point);
+    const velocity = velocityAtScenePoint(point);
+    if (!Number.isFinite(potential) || !velocity) continue;
+    const basis = [1, point.x - centre.x, point.y - centre.y, point.z - centre.z];
+    for (let row = 0; row < 4; row++) {
+      right[row] += basis[row] * potential;
+      for (let column = 0; column < 4; column++) normal[row][column] += basis[row] * basis[column];
+    }
+    meanVelocity.add(velocity);
+    used++;
+  }
+  if (used < 20) return null;
+  const solution = solveLinearSystem(normal, right);
+  return { centre: centre.clone(), mean: solution[0], gradient: new THREE.Vector3(solution[1], solution[2], solution[3]),
+    meanVelocity: meanVelocity.divideScalar(used), samples: used };
+}
+
+/** Gaussian elimination with partial pivoting for a small dense system. */
+function solveLinearSystem(matrix, vector) {
+  const size = vector.length;
+  const a = matrix.map((row, index) => [...row, vector[index]]);
+  for (let column = 0; column < size; column++) {
+    let pivot = column;
+    for (let row = column + 1; row < size; row++) if (Math.abs(a[row][column]) > Math.abs(a[pivot][column])) pivot = row;
+    [a[column], a[pivot]] = [a[pivot], a[column]];
+    for (let row = column + 1; row < size; row++) {
+      const factor = a[row][column] / a[column][column];
+      for (let k = column; k <= size; k++) a[row][k] -= factor * a[column][k];
+    }
+  }
+  const solution = new Float64Array(size);
+  for (let row = size - 1; row >= 0; row--) {
+    let total = a[row][size];
+    for (let k = row + 1; k < size; k++) total -= a[row][k] * solution[k];
+    solution[row] = total / a[row][row];
+  }
+  return solution;
+}
+
+/** The clock reference in use: the selected region's local fit, or null for the cosmic mean. */
+function activeClockReference() {
+  return voidSelection.active && voidSelection.clockReference === "local" ? voidSelection.localReference : null;
+}
+
+// Per-galaxy clock offsets, computed when first needed and kept until the bias or distance model changes.
+const galaxyClockCache = { key: "", values: null };
+function galaxyClockOffset(index) {
+  const reference = activeClockReference();
+  const key = `${cutState.bias}|${viewState.distanceModel}|${viewState.hubbleConstant}|${reference ? `${voidSelection.catalogKey}:${voidSelection.index}:${voidSelection.marginMpc}` : "cosmic"}`;
+  if (galaxyClockCache.key !== key) {
+    galaxyClockCache.key = key;
+    galaxyClockCache.values = new Float32Array(galaxyCount).fill(Number.NaN);
+    galaxyClockCache.done = new Uint8Array(galaxyCount);
+  }
+  if (!galaxyClockCache.done[index]) {
+    galaxyClockCache.values[index] = clockOffsetAtScenePoint(new THREE.Vector3().fromArray(galaxyScenePositions, index * 3), reference);
+    galaxyClockCache.done[index] = 1;
+  }
+  return galaxyClockCache.values[index];
+}
+
+// ===== Void Explorer: zooming in on one void =====
+
+const VOID_VIEW_CAMERA_DISTANCE = 2.4;     // camera distance in units of the shown region's radius
+const VOID_REGION_MAXIMUM_VOXELS = 650000;
+const VOID_VOXEL_MINIMUM_MPC = 1.2;
+const GALAXY_ARROW_MPC_PER_KM_S = 1 / 100; // 300 km/s → 3 Mpc
+const GALAXY_ARROW_MAXIMUM = 2500;          // at most this many arrows (evenly thinned), so the flow stays readable
+const GALAXY_ARROW_OUTWARD_COLOR = new THREE.Color("#58d6ff");
+const GALAXY_ARROW_INWARD_COLOR = new THREE.Color("#ffad5a");
+const CLOCK_DIAL_YEARS_PER_TURN = 1e6;     // a dial's hand turns once per million years of lead or lag
+const CLOCK_RUN_SECONDS = 12;              // "Run the clocks" plays 0 → 13.8 Gyr in this many seconds
+
+const voidSelection = {
+  active: false, catalogKey: "ours", index: -1,
+  centre: new THREE.Vector3(), maximalRadiusMpc: 0, marginMpc: 50,
+  showMaximal: true, wallMode: "crystal", showClocks: true, showArrows: false, arrowsRelative: true,
+  clockReference: "local", localReference: null,
+  elapsedGyr: 13.8, playing: false,
+  objects: [], clocks: [], cutWasEnabled: false, lastFoamMilliseconds: 0, cornerCount: 0,
+};
+
+/** The selectable voids: Boötes in both catalogs first, then our largest voids. */
+function voidChoices() {
+  const checks = VOID_CATALOGS.checks;
+  const choices = [];
+  for (const index of checks.bootesCentreInOurVoids) choices.push({ catalogKey: "ours", index, label: `Boötes Void (our void #${index})` });
+  for (const index of checks.bootesCentreInPublishedVoids) choices.push({ catalogKey: "published", index, label: `Boötes Void (published void #${index})` });
+  const ours = VOID_CATALOGS.ours.maximal;
+  const largest = ours.effectiveRadius.map((radius, index) => ({ radius, index }))
+    .sort((a, b) => b.radius - a.radius).slice(0, 15);
+  for (const { radius, index } of largest) {
+    if (checks.bootesCentreInOurVoids.includes(index)) continue;
+    choices.push({ catalogKey: "ours", index, label: `Our void #${index} (effective radius ${radius.toFixed(1)} h⁻¹ Mpc)` });
+  }
+  return choices;
+}
+
+function fillVoidSelect() {
+  const select = document.getElementById("void-select");
+  select.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "Choose a void…";
+  select.appendChild(none);
+  for (const choice of voidChoices()) {
+    const option = document.createElement("option");
+    option.value = `${choice.catalogKey}:${choice.index}`;
+    option.textContent = choice.label;
+    select.appendChild(option);
+  }
+}
+
+/** The selected void's maximal sphere centre (scene Mpc) and radius, for the current H₀. */
+function placeSelectedVoid() {
+  const maximal = VOID_CATALOGS[voidSelection.catalogKey].maximal;
+  const toMpc = 100 / viewState.hubbleConstant;
+  const index = voidSelection.index;
+  voidSelection.centre.fromArray(PhysicsCore.equatorialCartesianToScene(maximal.x[index], maximal.y[index], maximal.z[index])).multiplyScalar(toMpc);
+  voidSelection.maximalRadiusMpc = maximal.radius[index] * toMpc;
+  voidSelection.effectiveRadiusMpc = maximal.effectiveRadius[index] * toMpc;
+}
+
+function selectedRegionRadiusMpc() {
+  return voidSelection.maximalRadiusMpc + voidSelection.marginMpc;
+}
+
+/** The selected region in the density grids' frame (equatorial, h⁻¹ Mpc), or null with no selection. */
+function selectedRegionHInverse() {
+  if (!voidSelection.active) return null;
+  const toHInverse = viewState.hubbleConstant / 100;
+  const c = voidSelection.centre;
+  return { centre: [c.x * toHInverse, -c.z * toHInverse, c.y * toHInverse], radius: selectedRegionRadiusMpc() * toHInverse };
+}
+
+function isNearSelectedVoid(index) {
+  const c = voidSelection.centre;
+  const dx = galaxyScenePositions[index * 3] - c.x;
+  const dy = galaxyScenePositions[index * 3 + 1] - c.y;
+  const dz = galaxyScenePositions[index * 3 + 2] - c.z;
+  return dx * dx + dy * dy + dz * dz <= selectedRegionRadiusMpc() ** 2;
+}
+
+function disposeSelectionObjects() {
+  for (const object of voidSelection.objects) {
+    scene.remove(object);
+    object.traverse((child) => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+      if (child.element) child.element.remove();
+    });
+  }
+  voidSelection.objects = [];
+  voidSelection.clocks = [];
+}
+
+/** The selected void's maximal sphere as a wireframe (its holes too when "Whole voids" is chosen). */
+function buildSelectedVoidSpheres() {
+  const group = new THREE.Group();
+  const catalog = VOID_CATALOGS[voidSelection.catalogKey];
+  const color = new THREE.Color(VOID_CATALOG_COLORS[voidSelection.catalogKey]);
+  const sphere = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1, 3)),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.45 }));
+  sphere.scale.setScalar(voidSelection.maximalRadiusMpc);
+  sphere.position.copy(voidSelection.centre);
+  group.add(sphere);
+  if (voidCatalogState.shape === "holes") {
+    const toMpc = 100 / viewState.hubbleConstant;
+    for (let hole = 0; hole < catalog.holes.radius.length; hole++) {
+      if (catalog.holes.void[hole] !== voidSelection.index) continue;
+      const holeMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2),
+        new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+      holeMesh.scale.setScalar(catalog.holes.radius[hole] * toMpc);
+      holeMesh.position.fromArray(PhysicsCore.equatorialCartesianToScene(catalog.holes.x[hole], catalog.holes.y[hole], catalog.holes.z[hole])).multiplyScalar(toMpc);
+      group.add(holeMesh);
+    }
+  }
+  const label = makeLabel(voidSelectionTitle());
+  label.position.copy(voidSelection.centre).add(new THREE.Vector3(0, voidSelection.maximalRadiusMpc * 1.08, 0));
+  group.add(label);
+  return group;
+}
+
+function voidSelectionTitle() {
+  const isBootes = (voidSelection.catalogKey === "ours" ? VOID_CATALOGS.checks.bootesCentreInOurVoids : VOID_CATALOGS.checks.bootesCentreInPublishedVoids)
+    .includes(voidSelection.index);
+  return `${isBootes ? "Boötes Void: " : ""}${voidSelection.catalogKey === "ours" ? "our" : "published"} void #${voidSelection.index}`;
+}
+
+/** Bubble walls in a ball around the selected void: its crystal (own cell) or every wall nearby. */
+function buildSelectionWalls() {
+  const radius = selectedRegionRadiusMpc();
+  const voxel = Math.max(VOID_VOXEL_MINIMUM_MPC, Math.cbrt((2 * radius) ** 3 / VOID_REGION_MAXIMUM_VOXELS));
+  const count = Math.ceil((2 * radius) / voxel) + 1;
+  const origin = voidSelection.centre.clone().addScalar(-radius);
+  const voids = voidEntries(voidSelection.catalogKey, (centre) => centre.distanceTo(voidSelection.centre) <= radius + FOAM_CANDIDATE_REACH_MPC);
+  if (!voids.some((entry) => entry.index === voidSelection.index)) return { mesh: null, corners: [] };
+  const maskField = densityTier("detailed");
+  const radiusSquared = radius * radius;
+  return buildFoam({ origin, axes: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], counts: [count, count, count], voxel }, {
+    voids,
+    includePoint: (point) => point.distanceToSquared(voidSelection.centre) <= radiusSquared && !Number.isNaN(densityContrastAtScenePoint(maskField, point)),
+    crystalLabel: voidSelection.index,
+    crystalOnly: voidSelection.wallMode === "crystal",
+  });
+}
+
+function clockDialSvg(leadYears) {
+  const angle = (leadYears / CLOCK_DIAL_YEARS_PER_TURN) * 360;
+  const radians = (angle - 90) * Math.PI / 180;
+  const handX = 12 + 8 * Math.cos(radians), handY = 12 + 8 * Math.sin(radians);
+  const color = leadYears >= 0 ? "#7fb2ff" : "#ff8a6a";
+  return `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="#0d1220" stroke="#c9d3ea" stroke-width="1.4"/>`
+    + `<line x1="12" y1="3" x2="12" y2="5" stroke="#c9d3ea" stroke-width="1.2"/>`
+    + `<line x1="12" y1="12" x2="${handX.toFixed(2)}" y2="${handY.toFixed(2)}" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`
+    + `<circle cx="12" cy="12" r="1.4" fill="#c9d3ea"/></svg>`;
+}
+
+function formatYears(years) {
+  const sign = years >= 0 ? "+" : "−";
+  const magnitude = Math.abs(years);
+  return magnitude >= 1e6 ? `${sign}${(magnitude / 1e6).toFixed(2)} Myr` : `${sign}${Math.round(magnitude / 1e3).toLocaleString()} kyr`;
+}
+
+/** Clocks at the crystal's corners and at the void's centre; each shows its rate offset and lead over cosmic time. */
+function buildClocks(corners) {
+  const points = [{ position: voidSelection.centre.clone(), isCentre: true }, ...corners.map((position) => ({ position, isCentre: false }))];
+  const reference = activeClockReference();
+  for (const { position, isCentre } of points) {
+    const offset = clockOffsetAtScenePoint(position, reference);
+    if (!Number.isFinite(offset)) continue;
+    const element = document.createElement("div");
+    element.className = `clock-label${isCentre ? " centre" : ""}`;
+    const label = new CSS2DObject(element);
+    label.position.copy(position);
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(isCentre ? 1.4 : 0.9, 12, 8),
+      new THREE.MeshBasicMaterial({ color: isCentre ? 0xffd27a : 0xffffff }));
+    marker.position.copy(position);
+    const group = new THREE.Group();
+    group.add(marker, label);
+    scene.add(group);
+    voidSelection.objects.push(group);
+    voidSelection.clocks.push({ element, offset, isCentre });
+  }
+  updateClockLabels();
+}
+
+function updateClockLabels() {
+  const elapsedYears = voidSelection.elapsedGyr * 1e9;
+  for (const clock of voidSelection.clocks) {
+    const leadYears = clock.offset * elapsedYears;
+    const rate = `${clock.offset >= 0 ? "+" : ""}${(clock.offset * 1e6).toFixed(1)}`;
+    // Corners stay compact (dial and ppm); the centre clock also shows its accumulated lead or lag.
+    clock.element.innerHTML = clock.isCentre
+      ? `${clockDialSvg(leadYears)}<span>centre ${rate} ppm · ${formatYears(leadYears)}</span>`
+      : `${clockDialSvg(leadYears)}<span>${rate}</span>`;
+  }
+  document.getElementById("clock-time-value").textContent = `${voidSelection.elapsedGyr.toFixed(2)} Gyr`;
+  if (voidSelection.active) describeSelection();
+}
+
+/** Linear-theory velocity arrows on the galaxies shown, optionally relative to the void centre's motion. */
+function buildGalaxyArrows() {
+  const beta = currentBeta();
+  const centreVelocity = voidSelection.arrowsRelative ? (velocityAtScenePoint(voidSelection.centre) || new THREE.Vector3()) : new THREE.Vector3();
+  const positions = [];
+  const colors = [];
+  const start = new THREE.Vector3();
+  const color = new THREE.Color();
+  const stride = Math.max(1, Math.ceil(visibleGalaxyIndices.length / GALAXY_ARROW_MAXIMUM));
+  voidSelection.arrowStride = stride;
+  for (let pointIndex = 0; pointIndex < visibleGalaxyIndices.length; pointIndex += stride) {
+    const catalogIndex = visibleGalaxyIndices[pointIndex];
+    start.fromArray(galaxyScenePositions, catalogIndex * 3);
+    const velocity = velocityAtScenePoint(start);
+    if (!velocity) continue;
+    velocity.sub(centreVelocity).multiplyScalar(beta);
+    const speed = velocity.length();
+    if (speed < 5) continue;
+    const tip = start.clone().addScaledVector(velocity, GALAXY_ARROW_MPC_PER_KM_S);
+    const back = velocity.clone().normalize().multiplyScalar(-Math.min(1.5, 0.3 * speed * GALAXY_ARROW_MPC_PER_KM_S));
+    const side = new THREE.Vector3().crossVectors(velocity, start.clone().sub(camera.position)).normalize()
+      .multiplyScalar(Math.min(0.8, 0.15 * speed * GALAXY_ARROW_MPC_PER_KM_S));
+    positions.push(...start.toArray(), ...tip.toArray(), ...tip.toArray(), ...tip.clone().add(back).add(side).toArray(),
+      ...tip.toArray(), ...tip.clone().add(back).sub(side).toArray());
+    // Blue: moving away from the void centre (outflow); orange: toward it.
+    const outward = velocity.dot(start.clone().sub(voidSelection.centre)) >= 0;
+    color.copy(outward ? GALAXY_ARROW_OUTWARD_COLOR : GALAXY_ARROW_INWARD_COLOR);
+    for (let vertex = 0; vertex < 6; vertex++) colors.push(color.r, color.g, color.b);
+  }
+  if (!positions.length) return null;
+  const geometry = new LineSegmentsGeometry();
+  geometry.setPositions(positions);
+  geometry.setColors(colors);
+  const material = new LineMaterial({ vertexColors: true, linewidth: 1.4, transparent: true, opacity: 0.8 });
+  material.resolution.set(window.innerWidth, window.innerHeight);
+  const lines = new LineSegments2(geometry, material);
+  lines.userData.isFatLine = true;
+  return lines;
+}
+
+/** Rebuilds everything the Explorer draws for the selected void. */
+function rebuildSelectionView() {
+  disposeSelectionObjects();
+  if (!voidSelection.active) { describeSelection(); return; }
+  placeSelectedVoid();
+  if (viewState.distanceModel !== "lcdm") { describeSelection(); return; }
+  voidSelection.localReference = fitLocalReference();
+  if (voidSelection.showMaximal) {
+    const spheres = buildSelectedVoidSpheres();
+    scene.add(spheres);
+    voidSelection.objects.push(spheres);
+  }
+  let corners = [];
+  if (voidSelection.wallMode !== "off" || voidSelection.showClocks) {
+    const started = performance.now();
+    const walls = buildSelectionWalls();
+    voidSelection.lastFoamMilliseconds = performance.now() - started;
+    corners = walls.corners;
+    voidSelection.cornerCount = corners.length;
+    if (walls.mesh && voidSelection.wallMode !== "off") {
+      scene.add(walls.mesh);
+      voidSelection.objects.push(walls.mesh);
+    } else if (walls.mesh) {
+      walls.mesh.geometry.dispose();
+      walls.mesh.material.dispose();
+    }
+  }
+  if (voidSelection.showClocks) buildClocks(corners);
+  if (voidSelection.showArrows) {
+    const arrows = buildGalaxyArrows();
+    if (arrows) { scene.add(arrows); voidSelection.objects.push(arrows); }
+  }
+  describeSelection();
+}
+
+function describeSelection() {
+  const note = document.getElementById("void-selection-note");
+  const exploreNote = document.getElementById("void-explore-note");
+  if (!voidSelection.active) {
+    note.textContent = "Choose a void to zoom in on it. Boötes is listed first, in both catalogs.";
+    exploreNote.textContent = "";
+    return;
+  }
+  const toHInverse = viewState.hubbleConstant / 100;
+  note.textContent = `${voidSelectionTitle()}: maximal sphere radius ${formatDistance(voidSelection.maximalRadiusMpc)} `
+    + `(${(voidSelection.maximalRadiusMpc * toHInverse).toFixed(1)} h⁻¹ Mpc), effective radius ${formatDistance(voidSelection.effectiveRadiusMpc)}; `
+    + `showing galaxies within ${formatDistance(selectedRegionRadiusMpc())} of its centre.`;
+  if (viewState.distanceModel !== "lcdm") { exploreNote.textContent = "Walls, clocks and flows need ΛCDM distances."; return; }
+  const parts = [];
+  if (voidSelection.wallMode !== "off") {
+    parts.push(`${voidSelection.wallMode === "crystal" ? "Its crystal" : "All walls nearby"}, ${ { flat: "flat rule", soap: "soap rule", expansion: "expansion-push rule" }[cutState.wallRule]}: `
+      + `${voidSelection.cornerCount} corners where four voids meet (gold points: three voids). Built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`);
+  }
+  if (voidSelection.showClocks && voidSelection.clocks.length) {
+    const centre = voidSelection.clocks.find((clock) => clock.isCentre);
+    const corners = voidSelection.clocks.filter((clock) => !clock.isCentre).map((clock) => clock.offset);
+    const range = corners.length ? ` Corners: ${(Math.min(...corners) * 1e6).toFixed(1)} to ${(Math.max(...corners) * 1e6).toFixed(1)} ppm.` : "";
+    const referenceText = voidSelection.clockReference === "local" && voidSelection.localReference
+      ? `relative to this region (its mean potential, uniform tilt of ${(voidSelection.localReference.gradient.length() * 1e6 * 100).toFixed(2)} ppm per 100 Mpc and mean drift removed)`
+      : "relative to the cosmic mean (survey-box average)";
+    const elapsedYears = voidSelection.elapsedGyr * 1e9;
+    const yearsRange = corners.length ? ` After ${voidSelection.elapsedGyr.toFixed(1)} Gyr the corners are ${formatYears(Math.min(...corners) * elapsedYears)} to ${formatYears(Math.max(...corners) * elapsedYears)}.` : "";
+    parts.push(`Clocks (b = ${cutState.bias.toFixed(2)}), ${referenceText}: centre ${centre ? `${(centre.offset * 1e6).toFixed(1)} ppm` : "outside the field"}.${range}${yearsRange} `
+      + `Dials turn once per ${CLOCK_DIAL_YEARS_PER_TURN.toLocaleString()} years of lead (blue hand) or lag (red); corner labels show ppm.`);
+  }
+  if (voidSelection.showArrows) parts.push(`Arrows: predicted peculiar velocity on ${voidSelection.arrowStride > 1 ? `every ${voidSelection.arrowStride}th galaxy` : "every galaxy"}, 1 Mpc per 100 km/s; blue moving away from the centre, orange toward it${voidSelection.arrowsRelative ? ", relative to the centre's own motion" : ""}.`);
+  exploreNote.textContent = parts.join(" ");
+}
+
+/** Selects a void ("ours:11"), or leaves the Explorer view with an empty value. */
+function selectVoid(value) {
+  const wasActive = voidSelection.active;
+  if (!value) {
+    voidSelection.active = false;
+    document.getElementById("void-select").value = "";
+    if (wasActive) {
+      cutState.enabled = voidSelection.cutWasEnabled;
+      document.getElementById("cut-enabled").checked = cutState.enabled;
+    }
+  } else {
+    const [catalogKey, index] = value.split(":");
+    if (!wasActive) voidSelection.cutWasEnabled = cutState.enabled;
+    voidSelection.active = true;
+    voidSelection.catalogKey = catalogKey;
+    voidSelection.index = Number(index);
+    placeSelectedVoid();
+    cutState.enabled = false;
+    document.getElementById("cut-enabled").checked = false;
+    // Make sure the velocity limit reaches the far side of the region.
+    const farSideVelocity = (voidSelection.centre.length() + selectedRegionRadiusMpc()) * viewState.hubbleConstant * 1.15;
+    if (viewState.maximumVelocity < farSideVelocity) setMaximumVelocity(Math.ceil(farSideVelocity / 1000) * 1000);
+  }
+  const active = voidSelection.active;
+  document.getElementById("cut-controls").classList.toggle("unavailable", active);
+  document.getElementById("cut-unavailable-note").hidden = !active;
+  document.getElementById("void-view-controls").classList.toggle("unavailable", !active);
+  document.getElementById("void-leave").disabled = !active;
+  document.getElementById("void-recentre").disabled = !active;
+  updateCut();
+  rebuildGeometry();
+  updateLabelsAndRings();
+  updateDensityView();
+  updateVoidCatalogView();
+  rebuildSelectionView();
+  if (viewState.colorMode === "propertime") rebuildGeometry();
+  if (active) centreViewOnSelectedVoid(); else viewFromSide();
+}
+
+function centreViewOnSelectedVoid() {
+  // Look from the side, across our line of sight, so redshift-space stretching runs across the screen.
+  const outward = voidSelection.centre.clone().normalize();
+  const sideways = new THREE.Vector3(0, 1, 0).cross(outward).normalize();
+  camera.up.set(0, 1, 0);
+  camera.position.copy(voidSelection.centre).addScaledVector(sideways, VOID_VIEW_CAMERA_DISTANCE * selectedRegionRadiusMpc())
+    .addScaledVector(new THREE.Vector3(0, 1, 0), 0.4 * selectedRegionRadiusMpc());
+  controls.target.copy(voidSelection.centre);
+  controls.update();
+}
+
+function playClocks() {
+  if (!voidSelection.playing) return;
+  const now = performance.now();
+  const elapsedSeconds = (now - voidSelection.playStarted) / 1000;
+  voidSelection.elapsedGyr = Math.min(13.8, (elapsedSeconds / CLOCK_RUN_SECONDS) * 13.8);
+  document.getElementById("clock-time").value = voidSelection.elapsedGyr;
+  updateClockLabels();
+  if (voidSelection.elapsedGyr >= 13.8) {
+    voidSelection.playing = false;
+    document.getElementById("clock-play").textContent = "▶ Run the clocks";
+    return;
+  }
+  requestAnimationFrame(playClocks);
+}
+
 // ===== Camera views =====
 
 // Centre of the 1986 slice on the sky (RA 8h–17h → 12.5h), used to aim the top view.
@@ -2153,7 +2753,6 @@ document.getElementById("show-published-voids").addEventListener("change", (even
   viewState.showPublishedVoids = event.target.checked;
   updateVoidMarkers();
 });
-document.getElementById("focus-bootes").addEventListener("click", () => toggleVoidFocus(0));
 connectSegmented("void-catalog", "catalog", (catalog) => {
   voidCatalogState.catalog = catalog;
   updateVoidCatalogView();
@@ -2179,7 +2778,11 @@ document.getElementById("cut-thickness").addEventListener("input", (event) => {
 for (const [id, key] of [["cut-density", "showDensity"], ["cut-arrows", "showArrows"], ["cut-relative", "relativeArrows"]]) {
   document.getElementById(id).addEventListener("change", (event) => { cutState[key] = event.target.checked; rebuildCutLayers(); });
 }
-connectSegmented("wall-rule", "rule", (rule) => { cutState.wallRule = rule; if (cutState.wallMode !== "off") rebuildCutLayers(); });
+connectSegmented("wall-rule", "rule", (rule) => {
+  cutState.wallRule = rule;
+  if (cutState.wallMode !== "off") rebuildCutLayers();
+  if (voidSelection.active) rebuildSelectionView();
+});
 connectSegmented("wall-catalog", "wallCatalog", (catalog) => { cutState.wallCatalog = catalog; if (cutState.wallMode !== "off") rebuildCutLayers(); });
 connectSegmented("wall-mode", "mode", (mode) => {
   cutState.wallMode = mode;
@@ -2194,9 +2797,17 @@ connectSegmented("wall-mode", "mode", (mode) => {
   }
 });
 document.getElementById("bias-slider").addEventListener("input", (event) => { cutState.bias = Number(event.target.value); showCutValues(); });
-document.getElementById("bias-slider").addEventListener("change", () => rebuildCutLayers());
+document.getElementById("bias-slider").addEventListener("change", () => {
+  rebuildCutLayers();
+  if (voidSelection.active) rebuildSelectionView();
+  if (viewState.colorMode === "propertime") rebuildGeometry();
+});
 document.getElementById("foam-panel").addEventListener("toggle", (event) => { if (event.target.open) showFoamPanel(); });
-connectSegmented("void-shape", "shape", (shape) => { voidCatalogState.shape = shape; updateVoidCatalogView(); });
+connectSegmented("void-shape", "shape", (shape) => {
+  voidCatalogState.shape = shape;
+  updateVoidCatalogView();
+  if (voidSelection.active) rebuildSelectionView();
+});
 connectSegmented("density-tier", "tier", (tierKey) => {
   densityState.tierKey = tierKey;
   updateDensityView();
@@ -2217,6 +2828,48 @@ document.getElementById("threshold-slider").addEventListener("input", (event) =>
 showThreshold();
 showCutValues();
 document.getElementById("show-galaxies").addEventListener("change", (event) => { galaxyPoints.visible = event.target.checked; });
+
+// ----- Void Explorer controls -----
+fillVoidSelect();
+describeSelection();
+document.getElementById("void-select").addEventListener("change", (event) => selectVoid(event.target.value));
+document.getElementById("void-leave").addEventListener("click", () => selectVoid(""));
+document.getElementById("void-recentre").addEventListener("click", centreViewOnSelectedVoid);
+document.getElementById("void-margin").addEventListener("input", (event) => {
+  voidSelection.marginMpc = Number(event.target.value);
+  document.getElementById("void-margin-value").textContent = formatDistance(voidSelection.marginMpc);
+});
+document.getElementById("void-margin").addEventListener("change", () => {
+  if (!voidSelection.active) return;
+  rebuildGeometry(); updateDensityView(); rebuildSelectionView();
+});
+document.getElementById("void-margin-value").textContent = formatDistance(voidSelection.marginMpc);
+document.getElementById("void-show-maximal").addEventListener("change", (event) => { voidSelection.showMaximal = event.target.checked; rebuildSelectionView(); });
+connectSegmented("void-wall-mode", "voidWalls", (mode) => { voidSelection.wallMode = mode; rebuildSelectionView(); });
+document.getElementById("void-clocks").addEventListener("change", (event) => { voidSelection.showClocks = event.target.checked; rebuildSelectionView(); });
+connectSegmented("clock-reference", "clockReference", (reference) => {
+  voidSelection.clockReference = reference;
+  rebuildSelectionView();
+  if (viewState.colorMode === "propertime") rebuildGeometry();
+});
+document.getElementById("clock-time").addEventListener("input", (event) => {
+  voidSelection.elapsedGyr = Number(event.target.value);
+  voidSelection.playing = false;
+  document.getElementById("clock-play").textContent = "▶ Run the clocks";
+  updateClockLabels();
+});
+document.getElementById("clock-play").addEventListener("click", (event) => {
+  voidSelection.playing = !voidSelection.playing;
+  event.target.textContent = voidSelection.playing ? "⏸ Pause" : "▶ Run the clocks";
+  if (voidSelection.playing) {
+    if (voidSelection.elapsedGyr >= 13.8) voidSelection.elapsedGyr = 0;
+    voidSelection.playStarted = performance.now() - (voidSelection.elapsedGyr / 13.8) * CLOCK_RUN_SECONDS * 1000;
+    playClocks();
+  }
+});
+document.getElementById("void-galaxy-arrows").addEventListener("change", (event) => { voidSelection.showArrows = event.target.checked; rebuildSelectionView(); });
+document.getElementById("void-arrows-relative").addEventListener("change", (event) => { voidSelection.arrowsRelative = event.target.checked; rebuildSelectionView(); });
+updateClockLabels();
 document.getElementById("size-slider").addEventListener("input", (event) => {
   viewState.pointSize = Number(event.target.value);
   galaxyMaterial.size = viewState.pointSize;
@@ -2264,6 +2917,9 @@ function showSelfTestPanel() {
 // ===== Resize and animation loop =====
 
 function resize() {
+  for (const object of voidSelection.objects) {
+    if (object.userData.isFatLine) object.material.resolution.set(window.innerWidth, window.innerHeight);
+  }
   const width = window.innerWidth;
   const height = window.innerHeight;
   renderer.setSize(width, height);

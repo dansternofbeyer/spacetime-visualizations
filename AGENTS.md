@@ -27,8 +27,20 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   panel (Plateau's laws, Kelvin, Weaire–Phelan). Finding so far: the void network is only
   slightly more foam-like than random points. 21 physics self-tests pass.
   Void finding runs in Python build scripts; the page loads results.
-  **Next (owner, 2026-11-30):** clean up the galaxy map's interface before pushing (the void commits are local only,
-  not on GitHub yet); then add other ways to navigate the space to explore void geometry.
+  **Void Explorer (owner's request 2026-12-05):** all void controls moved into one expandable "Void Explorer" panel;
+  the old "Focus on the Boötes Void" slice was replaced by selecting a void (Boötes in both catalogs, then our 15
+  largest). Selecting one centres and orbits the view on its maximal sphere, shows galaxies within R_max + 50 Mpc
+  (slider), turns off and greys out the section cut (restored on leaving), hides other spheres, and draws: its
+  "crystal" (its own cell under the chosen wall rule, from the generic `buildFoam`) or all walls nearby; proper
+  clocks at the crystal's corners (cubes where ≥ 4 voids meet, merged) and at the centre, dτ/dt ≈ 1 + Φ/c² − v²/2c²,
+  with a "local" reference (region's mean, uniform potential tilt and mean drift removed; equivalence principle) or
+  the cosmic mean; galaxy velocity arrows (linear-theory prediction, thinned to ≤ 2,500). New colour modes for the
+  whole map: SDSS stellar mass (MPA–JHU) and clock rate (scale fitted to the galaxies shown). Boötes (ours #11): crystal
+  with 30 / 41 / 22 corners for the flat / soap / expansion rules; local clocks: centre +5.8 ppm, corners −2.4 to
+  +4.8 ppm (b = 1.2); raw cosmic-mean readings are all negative because of a 28 ppm per 100 Mpc large-scale tilt.
+  23 physics self-tests pass.
+  **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
+  rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
 - `gravitational-redshift.html` (added 2026-11-16): working prototype. Radial light from A to B around a 12 km
   star or, above Buchdahl's limit (~3.6 M☉), a black hole. Views: warped cube grid and Flamm's paraboloid. All 16 physics self-tests pass.

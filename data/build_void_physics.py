@@ -14,6 +14,15 @@ Builds data/void-physics.js: the physics behind the map's experimental "bubble" 
    Check: for each void, the outflow measured at its effective radius is compared with the spherical
    linear-theory prediction v_r(R) = −(1/3) H β R Δ(<R), Δ being the mean density contrast inside R.
 
+1b. Gravitational potential and clock rates (established physics, weak-field cosmological perturbation theory).
+   In the Newtonian gauge, ds² = −(1 + 2Φ/c²) c² dt² + a²(1 − 2Φ/c²) dx², and Poisson's equation at a ≈ 1 reads
+       ∇²Φ = (3/2) Ω_m H₀² δ_m,   so   Φ(k) = −(3/2) Ω_m H₀² δ_m(k) / k².
+   A clock moving with peculiar velocity v ticks at dτ/dt ≈ 1 + Φ/c² − v²/(2c²) relative to cosmic time t (the time of
+   an observer at rest in a region of mean density, Φ = 0). In voids Φ > 0, so clocks there run slightly fast.
+   Stored per galaxy-tracer δ_g (Φ_g); the page divides by the bias b. The zero point is the mean over the padded
+   FFT box (δ is 0 outside the survey there), i.e. the cosmic mean, to the accuracy the survey volume allows.
+   Check: the finite-difference Laplacian of the computed Φ against (3/2) Ω_m H₀² δ_g in the survey interior.
+
 2. Foam tests (comparisons, not established void physics). Treating voids as the cells of a foam whose walls
    are the bisector planes between void centres (the Voronoi tessellation of maximal-sphere centres), measure:
      - the angles at which walls meet along their shared edges (Plateau: three films at 120°),
@@ -52,6 +61,8 @@ OUTPUT_FILE = DATA_FOLDER / "void-physics.js"
 HUBBLE_KM_S_PER_H_INVERSE_MPC = 100.0
 VELOCITY_STEP_KM_S = 6.0                  # int8 storage step (±762 km/s per unit β)
 VELOCITY_DOWNSAMPLE = 2                   # 4 → 8 h⁻¹ Mpc cells for the page
+SPEED_OF_LIGHT_KM_S = 299792.458
+POTENTIAL_STEP = 1e-8                     # int16 storage step for Φ/c² (±3.3e-4)
 SPHERE_DIRECTIONS = 200
 RANDOM_SEED = 2
 POISSON_REALIZATIONS = 5
@@ -82,6 +93,36 @@ def velocity_field_per_unit_beta(delta, cell):
         component = fft.irfftn(common * k_axis, s=padded, workers=-1)[:shape[0], :shape[1], :shape[2]]
         components.append(component.astype(np.float32))
     return components
+
+
+def potential_over_c_squared(delta, cell, omega_matter):
+    """Φ/c² from Poisson's equation, Φ(k) = −(3/2) Ω_m H₀² δ(k)/k², on the same ×2-padded grid as the velocities."""
+    shape = np.array(delta.shape)
+    padded = [fft.next_fast_len(int(2 * n)) for n in shape]
+    delta_k = fft.rfftn(delta, s=padded, workers=-1)
+    kx = 2 * np.pi * fft.fftfreq(padded[0], d=cell)[:, None, None]
+    ky = 2 * np.pi * fft.fftfreq(padded[1], d=cell)[None, :, None]
+    kz = 2 * np.pi * fft.rfftfreq(padded[2], d=cell)[None, None, :]
+    k_squared = kx ** 2 + ky ** 2 + kz ** 2
+    k_squared[0, 0, 0] = 1.0
+    potential_k = -1.5 * omega_matter * HUBBLE_KM_S_PER_H_INVERSE_MPC ** 2 * delta_k / k_squared
+    potential_k[0, 0, 0] = 0
+    potential = fft.irfftn(potential_k, s=padded, workers=-1)[:shape[0], :shape[1], :shape[2]]
+    return (potential / SPEED_OF_LIGHT_KM_S ** 2).astype(np.float64)
+
+
+def poisson_check(potential, delta, usable, cell, omega_matter):
+    """Slope and correlation of the finite-difference ∇²(Φ/c²) against (3/2) Ω_m H₀² δ / c², inside the survey."""
+    laplacian = np.zeros_like(potential)
+    for axis in range(3):
+        laplacian += (np.roll(potential, 1, axis) + np.roll(potential, -1, axis) - 2 * potential) / cell ** 2
+    expected = 1.5 * omega_matter * HUBBLE_KM_S_PER_H_INVERSE_MPC ** 2 * delta / SPEED_OF_LIGHT_KM_S ** 2
+    interior = usable.copy()
+    for axis in range(3):
+        interior &= np.roll(usable, 1, axis) & np.roll(usable, -1, axis)
+    measured, predicted = laplacian[interior], expected[interior]
+    slope = float(np.sum(measured * predicted) / np.sum(predicted ** 2))
+    return slope, float(np.corrcoef(measured, predicted)[0, 1])
 
 
 def growth_rate(redshift):
@@ -291,6 +332,13 @@ def main():
                         "sphericalPrediction": [None if not np.isfinite(value) else round(float(value), 1) for value in predicted],
                         "slope": round(slope, 3), "correlation": round(correlation, 3), "voidsMeasured": int(valid.sum())}
 
+    # ----- gravitational potential -----
+    omega_matter = float(Planck18.Om0)
+    potential = potential_over_c_squared(delta, cell, omega_matter)
+    slope, correlation = poisson_check(potential, delta, usable, cell, omega_matter)
+    print(f"Φ/c² per unit 1/b: range {potential[usable].min():.2e} .. {potential[usable].max():.2e}; "
+          f"Poisson check: slope {slope:.3f}, r = {correlation:.4f}")
+
     # Downsample for the page and pack as int8 (−128 = outside the survey).
     factor = VELOCITY_DOWNSAMPLE
     trimmed = [n - n % factor for n in usable.shape]
@@ -305,6 +353,18 @@ def main():
         packed.append(quantized)
     velocity_bytes = np.stack(packed, axis=-1).tobytes(order="C")
     import base64
+    potential_packed = np.clip(np.round(block_mean(potential) / POTENTIAL_STEP), -32767, 32767).astype("<i2")
+    potential_packed[~coarse_usable] = -32768
+    potential_output = {
+        "cellSizeHInverseMpc": cell * factor,
+        "originHInverseMpc": [round(float(value), 3) for value in lower],
+        "shape": [int(n // factor) for n in trimmed],
+        "step": POTENTIAL_STEP,
+        "omegaMatter": round(omega_matter, 5),
+        "order": "C order over (i, j, k), int16 Φ_g/c² in units of step (per unit 1/b); −32768 = outside",
+        "poissonCheck": {"slope": round(slope, 4), "correlation": round(correlation, 4)},
+        "base64": base64.b64encode(potential_packed.tobytes(order="C")).decode("ascii"),
+    }
     sample_redshift = 0.08
     velocity_output = {
         "cellSizeHInverseMpc": cell * factor,
@@ -362,6 +422,7 @@ def main():
 
     output = {
         "velocity": velocity_output,
+        "potential": potential_output,
         "outflow": outflow,
         "foam": {"bins": {"dihedral": DIHEDRAL_BINS.tolist(), "vertex": VERTEX_BINS.tolist()},
                  "plateau": {"dihedral": PLATEAU_DIHEDRAL, "vertex": round(PLATEAU_VERTEX, 4)},

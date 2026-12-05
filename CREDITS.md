@@ -61,6 +61,12 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
   Zenodo doi:10.5281/zenodo.11043278, **CC BY 4.0**, is shown in `galaxy-map.html` as the "Published (2023)" catalog and
   is the benchmark for our own run. The algorithm itself: F. Hoyle & M. S. Vogeley (2002), ApJ 566, 641, building on
   H. El-Ad & T. Piran (1997), ApJ 491, 421. Software: VAST, the Void Analysis Software Toolkit (Douglass et al.).
+- **SDSS stellar masses** (Void Explorer "colour by stellar mass"): the MPA–JHU catalogue served by SDSS as table
+  `galSpecExtra` (median of the likelihood, Kroupa IMF): G. Kauffmann et al. (2003), MNRAS 341, 33; J. Brinchmann et al.
+  (2004), MNRAS 351, 1151; S. Salim et al. (2007), ApJS 173, 267.
+- **Clocks and the gravitational potential** (Void Explorer): the weak-field (Newtonian-gauge) perturbed FLRW metric and
+  Poisson's equation, e.g. C.-P. Ma & E. Bertschinger (1995), ApJ 455, 7, and Peebles (1980). The "timescape" proposal
+  mentioned for contrast: D. L. Wiltshire (2007), New J. Phys. 9, 377.
 - **Void outflow and bubble physics** (`galaxy-map.html` section cut, `data/build_void_physics.py`):
   P. J. E. Peebles (1980), *The Large-Scale Structure of the Universe* (Princeton), linear-theory velocity field;
   E. V. Linder (2005), Phys. Rev. D 72, 043529, growth rate f ≈ Ω_m^0.55; I. Zehavi et al. (2011), ApJ 736, 59, galaxy
