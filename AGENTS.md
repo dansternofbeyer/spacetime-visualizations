@@ -45,6 +45,14 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   whole map: SDSS stellar mass (MPA–JHU) and clock rate (scale fitted to the galaxies shown). Boötes (ours #11) local
   clocks: centre +5.8 ppm (b = 1.2); raw cosmic-mean readings are all negative because of a 28 ppm per 100 Mpc
   large-scale tilt. The voxel `buildFoam` is still used for the section cut's "3D foam in the slab".
+  Crystals are cut off at the region's edge (maximal sphere + margin), treated as an exact spherical wall (index −1):
+  under the curved rules the locally largest void's cell is unbounded (the published Boötes under the soap rule
+  produced sheets hundreds of Mpc long before this). With the bound, Boötes (both catalogs) × 3 rules × margins
+  30/50 all give V − E + F = 2. Cut-off surfaces are drawn faint grey; their corners get no galaxy or clock.
+  **Settings files (2026-12-05):** "Export settings (.txt)" saves every control, the selected void, the section cut and
+  the camera as JSON in a .txt; "Load settings…" applies one. **To set the page's starting state from a file the
+  owner drops into a chat, paste its JSON into `INITIAL_SETTINGS` in `galaxy-map.html`** (null = built-in defaults).
+  Round trip checked: export → reload → load → export gives zero differences.
   23 physics self-tests pass.
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
