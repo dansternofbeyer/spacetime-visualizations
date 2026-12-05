@@ -158,7 +158,7 @@
       <input type="range" id="cut-thickness" min="2" max="150" step="1" value="30"></label>
     <label><input type="checkbox" id="cut-density" checked> Colour the cut by δ (when a density tier is on)</label>
   </div>
-  <p class="note" id="cut-unavailable-note" hidden>The section cut is off while a void is selected in the Void Explorer.</p>
+  <p class="note" id="cut-unavailable-note" hidden>Selecting a void turns the cut off; switch it back on to slice through the void.</p>
 
   <details class="explorer" id="void-explorer" open>
     <summary>Void Explorer</summary>
@@ -173,13 +173,14 @@
     <div id="void-view-controls" class="unavailable">
       <label>Galaxies within the maximal sphere + <span class="value" id="void-margin-value"></span>
         <input type="range" id="void-margin" min="10" max="100" step="5" value="50"></label>
-      <label><input type="checkbox" id="void-show-maximal" checked> Show its maximal sphere</label>
+      <label><input type="checkbox" id="void-show-maximal" checked> Show the selected void's maximal sphere (orange wireframe)</label>
       <p class="note" style="margin-bottom:2px">Bubble walls around it:</p>
       <div class="segmented row" id="void-wall-mode">
         <button data-void-walls="off">Off</button>
         <button data-void-walls="crystal" class="active">Its crystal (own cell)</button>
         <button data-void-walls="region">All walls nearby</button>
       </div>
+      <label><input type="checkbox" id="void-snap" checked> Put the crystal's corners on the nearest real galaxies</label>
       <label><input type="checkbox" id="void-clocks" checked> Proper clocks at the crystal's corners and centre</label>
       <div class="segmented row" id="clock-reference">
         <button data-clock-reference="local" class="active">Local: region's tilt removed</button>
@@ -406,9 +407,16 @@
       <p><b>Stellar masses</b> (SDSS only) are the MPA–JHU estimates (Kauffmann et al. 2003; Brinchmann et al. 2004;
         Salim et al. 2007), from fits to the galaxies' photometry, Kroupa initial mass function, typical uncertainty ±0.1 dex.
         Galaxies from the other surveys have no mass estimate here and are drawn grey.</p>
-      <p><b>The Void Explorer's crystal</b> is the selected void's own cell under the chosen wall rule: the walls it shares
-        with each neighbouring void, worked out on a 3D grid (about 2 Mpc) around it, inside the SDSS volume. Its corners
-        are the points where four voids meet (Plateau's vertices in a foam).</p>
+      <p><b>The Void Explorer's crystal</b> is the selected void's own cell under the chosen wall rule, computed exactly:
+        each corner is a point where four voids' wall scores are equal (solved by Newton's method from the flat-rule
+        corner), kept only if no other void scores lower there; edges join corners that share the same three voids and
+        follow the curve where those three scores are equal (straight for the flat rule; circular arcs for the soap rule,
+        where every wall is part of a sphere); faces are filled between their edges and pulled onto the surface where the
+        two voids' scores are equal. A neighbour wholly enclosed by the cell (possible with the curved rules) is drawn as a
+        closed bubble. A closed cell must satisfy Euler's formula V − E + F = 2, which the Explorer checks and reports.
+        With "Put the crystal's corners on the nearest real galaxies", each corner moves to the nearest galaxy shown
+        (if one is within 8 Mpc; each galaxy used once), and edges and faces are bent smoothly to follow; the shifts
+        are reported. "All walls nearby" draws the exact cells of every void whose centre lies in the region.</p>
       <p><b>The Boötes Void</b> is drawn as published by Kirshner, Oemler, Schechter &amp; Shectman (1987):
         "a large, roughly spherical void of radius 62 Mpc" centred at 14h50m, +46°, v = 15,500 km/s.
         The abstract states neither the epoch nor H₀. The map assumes B1950 (converted to J2000: 222.95°, +45.80°) and
@@ -1547,6 +1555,23 @@ function refreshClipping() {
     setPlanes(cutState.foamMesh.material, cut);
     for (const child of cutState.foamMesh.children) setPlanes(child.material, cut);
   }
+  for (const object of voidSelection.objects) {
+    object.traverse((child) => {
+      if (!child.material) return;
+      if (child.userData.isFatLine || child.material.isLineMaterial) child.material.clipping = cut.length > 0;
+      setPlanes(child.material, cut);
+    });
+  }
+}
+
+/** Clock labels can't be clipped by planes, so hide the ones outside the cut's slab. */
+function updateClockVisibility() {
+  const half = cutState.thickness / 2;
+  for (const clock of voidSelection.clocks) {
+    const inside = !cutState.enabled || Math.abs(clock.position.dot(cutState.normal) - cutState.offset) <= half;
+    clock.group.visible = inside;
+    clock.label.visible = inside;
+  }
 }
 
 // ===== Section cut =====
@@ -1581,6 +1606,7 @@ cutDragger.enabled = false;
 scene.add(cutDragger);
 
 function cutHalfSize() {
+  if (voidSelection.active) return 1.15 * selectedRegionRadiusMpc();
   return Math.max(100, 1.1 * farthestShownDistanceMpc());
 }
 
@@ -1589,6 +1615,7 @@ function updateCutPlanes() {
   const half = cutState.thickness / 2;
   cutState.planes[0].set(cutState.normal, -cutState.offset + half);
   cutState.planes[1].set(cutState.normal.clone().negate(), cutState.offset + half);
+  if (typeof updateClockVisibility === "function") updateClockVisibility();
 }
 
 /** In-plane axes for drawing on the cut: v as close to "up" (north) as possible. */
@@ -1601,6 +1628,11 @@ function cutAxes() {
 }
 
 function cutCentre() {
+  // With a void selected, centre the cut's drawing on the point of the plane nearest the void.
+  if (voidSelection.active) {
+    const centre = voidSelection.centre;
+    return centre.clone().addScaledVector(cutState.normal, cutState.offset - centre.dot(cutState.normal));
+  }
   return cutState.normal.clone().multiplyScalar(cutState.offset);
 }
 
@@ -2296,7 +2328,7 @@ const voidSelection = {
   active: false, catalogKey: "ours", index: -1,
   centre: new THREE.Vector3(), maximalRadiusMpc: 0, marginMpc: 50,
   showMaximal: true, wallMode: "crystal", showClocks: true, showArrows: false, arrowsRelative: true,
-  clockReference: "local", localReference: null,
+  clockReference: "local", localReference: null, snapCorners: true, crystalStats: null,
   elapsedGyr: 13.8, playing: false,
   objects: [], clocks: [], cutWasEnabled: false, lastFoamMilliseconds: 0, cornerCount: 0,
 };
@@ -2461,7 +2493,7 @@ function buildClocks(corners) {
     group.add(marker, label);
     scene.add(group);
     voidSelection.objects.push(group);
-    voidSelection.clocks.push({ element, offset, isCentre });
+    voidSelection.clocks.push({ element, offset, isCentre, position: position.clone(), group, label });
   }
   updateClockLabels();
 }
@@ -2520,6 +2552,429 @@ function buildGalaxyArrows() {
   return lines;
 }
 
+// ===== Exact crystal geometry =====
+//
+// Under every wall rule the wall between two voids is exactly a plane or a sphere:
+//   flat (power distance |x − c|² − R²):  the plane 2(c_a − c_s)·x = |c_a|² − R_a² − |c_s|² + R_s²;
+//   soap and expansion (|x − c| / w):     the Apollonius sphere |x − c_s| / w_s = |x − c_a| / w_a,
+//                                         or the bisector plane when the weights are equal.
+// So edges (two walls meeting) are exact circle arcs or straight segments, and corners (three walls) are
+// found in closed form. A corner or arc is kept only if no other void scores lower there.
+
+const CRYSTAL_NEIGHBOUR_COUNT = 40;           // voids considered as possible neighbours of a cell
+const CRYSTAL_ARC_SAMPLES_PER_RADIAN = 12;    // points along curved edges
+const CRYSTAL_FACE_RINGS = 6;                 // rings from a face's centre to its edges (curved rules)
+const CRYSTAL_SNAP_LIMIT_MPC = 8;             // corners move to a galaxy only if one is this close
+const CRYSTAL_EDGE_COLOR = "#ffd27a";
+const CRYSTAL_CORNER_COLOR = 0xffffff;
+
+function ruleWeight(rule, entry) {
+  return rule === "soap" ? entry.radius : entry.push;
+}
+
+/** The wall between a cell's void and another void, as a plane {normal, offset: n·x = offset} or a sphere. */
+function wallSurface(rule, cell, other) {
+  const difference = other.centre.clone().sub(cell.centre);
+  if (rule === "flat") {
+    const length = difference.length();
+    const offset = (other.centre.lengthSq() - other.radius ** 2 - cell.centre.lengthSq() + cell.radius ** 2) / (2 * length);
+    return { type: "plane", normal: difference.divideScalar(length), offset };
+  }
+  const k = ruleWeight(rule, cell) / ruleWeight(rule, other);
+  if (Math.abs(k - 1) < 1e-9) {
+    const normal = difference.clone().normalize();
+    return { type: "plane", normal, offset: normal.dot(cell.centre.clone().add(other.centre).multiplyScalar(0.5)) };
+  }
+  // |x − c_s| = k |x − c_a|  ⇒  a sphere (Apollonius).
+  const centre = cell.centre.clone().sub(other.centre.clone().multiplyScalar(k * k)).divideScalar(1 - k * k);
+  return { type: "sphere", centre, radius: k * difference.length() / Math.abs(1 - k * k) };
+}
+
+function projectOntoSurface(surface, point) {
+  if (surface.type === "plane") return point.clone().addScaledVector(surface.normal, surface.offset - surface.normal.dot(point));
+  const direction = point.clone().sub(surface.centre);
+  const length = direction.length();
+  if (length < 1e-9) return surface.centre.clone().add(new THREE.Vector3(surface.radius, 0, 0));
+  return surface.centre.clone().addScaledVector(direction, surface.radius / length);
+}
+
+function perpendicularBasis(normal) {
+  const u = new THREE.Vector3().crossVectors(normal, Math.abs(normal.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize();
+  return { u, w: new THREE.Vector3().crossVectors(normal, u) };
+}
+
+/** Where two walls meet: a circle {centre, normal, radius, u, w}, a line {point, direction}, or null. */
+function intersectWalls(first, second) {
+  if (first.type === "plane" && second.type === "plane") {
+    const direction = new THREE.Vector3().crossVectors(first.normal, second.normal);
+    const lengthSq = direction.lengthSq();
+    if (lengthSq < 1e-14) return null;
+    // Point on both planes: (o1 n2×d + o2 d×n1) / |d|².
+    const point = new THREE.Vector3().crossVectors(second.normal, direction).multiplyScalar(first.offset)
+      .add(new THREE.Vector3().crossVectors(direction, first.normal).multiplyScalar(second.offset)).divideScalar(lengthSq);
+    return { type: "line", point, direction: direction.normalize() };
+  }
+  if (first.type === "plane" || second.type === "plane") {
+    const plane = first.type === "plane" ? first : second, sphere = first.type === "plane" ? second : first;
+    const distance = plane.normal.dot(sphere.centre) - plane.offset;
+    if (Math.abs(distance) >= sphere.radius) return null;
+    const centre = sphere.centre.clone().addScaledVector(plane.normal, -distance);
+    return { type: "circle", centre, normal: plane.normal.clone(), radius: Math.sqrt(sphere.radius ** 2 - distance ** 2), ...perpendicularBasis(plane.normal) };
+  }
+  const axis = second.centre.clone().sub(first.centre);
+  const distance = axis.length();
+  if (distance < 1e-9 || distance >= first.radius + second.radius || distance <= Math.abs(first.radius - second.radius)) return null;
+  axis.divideScalar(distance);
+  const along = (first.radius ** 2 - second.radius ** 2 + distance ** 2) / (2 * distance);
+  return { type: "circle", centre: first.centre.clone().addScaledVector(axis, along), normal: axis,
+    radius: Math.sqrt(first.radius ** 2 - along ** 2), ...perpendicularBasis(axis) };
+}
+
+function curvePoint(curve, parameter) {
+  if (curve.type === "line") return curve.point.clone().addScaledVector(curve.direction, parameter);
+  return curve.centre.clone().addScaledVector(curve.u, curve.radius * Math.cos(parameter)).addScaledVector(curve.w, curve.radius * Math.sin(parameter));
+}
+
+function curveParameter(curve, point) {
+  const offset = point.clone().sub(curve.type === "line" ? curve.point : curve.centre);
+  if (curve.type === "line") return offset.dot(curve.direction);
+  return Math.atan2(offset.dot(curve.w), offset.dot(curve.u));
+}
+
+/** Parameters where a curve meets a third wall (0, 1 or 2 of them). */
+function intersectCurveWithWall(curve, surface) {
+  if (curve.type === "line") {
+    if (surface.type === "plane") {
+      const rate = surface.normal.dot(curve.direction);
+      if (Math.abs(rate) < 1e-12) return [];
+      return [(surface.offset - surface.normal.dot(curve.point)) / rate];
+    }
+    const offset = curve.point.clone().sub(surface.centre);
+    const b = offset.dot(curve.direction), c = offset.lengthSq() - surface.radius ** 2;
+    const discriminant = b * b - c;
+    if (discriminant < 0) return [];
+    return [-b - Math.sqrt(discriminant), -b + Math.sqrt(discriminant)];
+  }
+  // On the circle p(θ) = C + r(u cos θ + w sin θ): a condition A cos θ + B sin θ = K.
+  let a, b, k;
+  if (surface.type === "plane") {
+    a = curve.radius * curve.u.dot(surface.normal);
+    b = curve.radius * curve.w.dot(surface.normal);
+    k = surface.offset - surface.normal.dot(curve.centre);
+  } else {
+    const d = curve.centre.clone().sub(surface.centre);
+    a = 2 * curve.radius * d.dot(curve.u);
+    b = 2 * curve.radius * d.dot(curve.w);
+    k = surface.radius ** 2 - d.lengthSq() - curve.radius ** 2;
+  }
+  const amplitude = Math.hypot(a, b);
+  if (amplitude < 1e-12 || Math.abs(k) > amplitude) return [];
+  const phase = Math.atan2(b, a), spread = Math.acos(k / amplitude);
+  return [phase - spread, phase + spread];
+}
+
+/**
+ * The exact cell of one void: corners (with the voids meeting there), edges (arcs or segments, sampled), and faces
+ * (cycles of edges on one neighbour's wall). candidates must include the cell's own void.
+ */
+function buildCell(rule, cell, candidates, limitCentre, limitRadius) {
+  // Neighbours: the voids that score lowest at the cell's centre under this rule (the nearest, in the rule's sense).
+  const neighbours = candidates.filter((entry) => entry.index !== cell.index)
+    .map((entry) => ({ entry, score: wallScore(rule, entry.centre.distanceToSquared(cell.centre), entry) - wallScore(rule, 0, cell) }))
+    .sort((a, b) => a.score - b.score).slice(0, CRYSTAL_NEIGHBOUR_COUNT).map((item) => item.entry);
+  const surfaces = new Map(neighbours.map((entry) => [entry.index, wallSurface(rule, cell, entry)]));
+  const ownScore = (point) => wallScore(rule, point.distanceToSquared(cell.centre), cell);
+  const ownsPoint = (point, memberIndices) => {
+    const own = ownScore(point);
+    const tolerance = 1e-7 * Math.abs(own) + 1e-9;
+    for (const other of neighbours) {
+      if (memberIndices.includes(other.index)) continue;
+      if (wallScore(rule, point.distanceToSquared(other.centre), other) < own - tolerance) return false;
+    }
+    return true;
+  };
+  const curveCache = new Map();
+  const curveFor = (a, b) => {
+    const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+    if (!curveCache.has(key)) curveCache.set(key, intersectWalls(surfaces.get(a), surfaces.get(b)));
+    return curveCache.get(key);
+  };
+
+  // Corners: three walls meeting, owned by the cell.
+  const corners = [];
+  for (let i = 0; i < neighbours.length; i++) for (let j = i + 1; j < neighbours.length; j++) {
+    const curve = curveFor(neighbours[i].index, neighbours[j].index);
+    if (!curve) continue;
+    for (let k = j + 1; k < neighbours.length; k++) {
+      for (const parameter of intersectCurveWithWall(curve, surfaces.get(neighbours[k].index))) {
+        const point = curvePoint(curve, parameter);
+        if (point.distanceTo(limitCentre) > limitRadius) continue;
+        const members = [neighbours[i].index, neighbours[j].index, neighbours[k].index];
+        if (!ownsPoint(point, members)) continue;
+        const duplicate = corners.find((corner) => corner.position.distanceTo(point) < 1e-3);
+        if (duplicate) { members.forEach((index) => duplicate.voids.add(index)); continue; }
+        corners.push({ position: point, voids: new Set(members) });
+      }
+    }
+  }
+
+  // Edges: along each pair's curve, between consecutive corners, kept where the arc's middle belongs to the cell.
+  const edges = [];
+  const pairs = new Map();
+  corners.forEach((corner, cornerIndex) => {
+    const voids = [...corner.voids];
+    for (let x = 0; x < voids.length; x++) for (let y = x + 1; y < voids.length; y++) {
+      const key = voids[x] < voids[y] ? `${voids[x]}|${voids[y]}` : `${voids[y]}|${voids[x]}`;
+      if (!pairs.has(key)) pairs.set(key, []);
+      pairs.get(key).push(cornerIndex);
+    }
+  });
+  for (const [key, cornerIndices] of pairs) {
+    if (cornerIndices.length < 2) continue;
+    const [a, b] = key.split("|").map(Number);
+    const curve = curveFor(a, b);
+    if (!curve) continue;
+    const ordered = cornerIndices.map((index) => ({ index, parameter: curveParameter(curve, corners[index].position) }))
+      .sort((p, q) => p.parameter - q.parameter);
+    const spans = [];
+    for (let position = 0; position + 1 < ordered.length; position++) spans.push([ordered[position], ordered[position + 1], ordered[position + 1].parameter]);
+    if (curve.type === "circle") spans.push([ordered[ordered.length - 1], ordered[0], ordered[0].parameter + 2 * Math.PI]);
+    for (const [from, to, toParameter] of spans) {
+      const middle = curvePoint(curve, (from.parameter + toParameter) / 2);
+      if (!ownsPoint(middle, [a, b])) continue;
+      const samples = [];
+      if (curve.type === "line") {
+        samples.push(corners[from.index].position.clone(), corners[to.index].position.clone());
+      } else {
+        const count = Math.max(2, Math.ceil((toParameter - from.parameter) * CRYSTAL_ARC_SAMPLES_PER_RADIAN));
+        for (let step = 0; step <= count; step++) samples.push(curvePoint(curve, from.parameter + (toParameter - from.parameter) * step / count));
+        samples[0] = corners[from.index].position.clone();
+        samples[samples.length - 1] = corners[to.index].position.clone();
+      }
+      edges.push({ p: from.index, q: to.index, neighbours: [a, b], samples });
+    }
+  }
+
+  // Faces: for each neighbour, walk its edges into closed cycles through shared corners.
+  const faces = [];
+  for (const neighbour of neighbours) {
+    const faceEdges = edges.filter((edge) => edge.neighbours.includes(neighbour.index));
+    if (faceEdges.length < 2) continue;
+    const used = new Set();
+    for (const startEdge of faceEdges) {
+      if (used.has(startEdge)) continue;
+      const cycle = [];
+      let current = startEdge, forward = true, guard = 0;
+      while (current && !used.has(current) && guard++ < 200) {
+        used.add(current);
+        cycle.push({ edge: current, forward });
+        const endCorner = forward ? current.q : current.p;
+        const next = faceEdges.find((edge) => !used.has(edge) && (edge.p === endCorner || edge.q === endCorner));
+        if (!next) break;
+        forward = next.p === endCorner;
+        current = next;
+      }
+      const first = cycle[0], last = cycle[cycle.length - 1];
+      const startCorner = first.forward ? first.edge.p : first.edge.q;
+      const endCorner = last.forward ? last.edge.q : last.edge.p;
+      if (cycle.length >= 2 && startCorner === endCorner) faces.push({ neighbour, surface: surfaces.get(neighbour.index), cycle });
+    }
+  }
+
+  // Neighbours wholly enclosed by the cell (curved rules): their wall is a whole sphere with no corners.
+  const enclosed = [];
+  for (const neighbour of neighbours) {
+    const surface = surfaces.get(neighbour.index);
+    if (surface.type !== "sphere" || corners.some((corner) => corner.voids.has(neighbour.index))) continue;
+    if (surface.centre.distanceTo(limitCentre) > limitRadius) continue;
+    let owned = true;
+    for (let sample = 0; sample < 40 && owned; sample++) {
+      const polar = Math.acos(1 - 2 * (sample + 0.5) / 40), azimuth = sample * 2.399963;
+      const point = new THREE.Vector3(Math.sin(polar) * Math.cos(azimuth), Math.cos(polar), Math.sin(polar) * Math.sin(azimuth))
+        .multiplyScalar(surface.radius).add(surface.centre);
+      owned = ownsPoint(point, [neighbour.index]);
+    }
+    if (owned) enclosed.push({ neighbour, centre: surface.centre, radius: surface.radius });
+  }
+
+  const closed = corners.length - edges.length + faces.length === 2;
+  return { cell, corners, edges, faces, enclosed, closed };
+}
+
+/** Assigns each corner the nearest galaxy shown (each galaxy at most once), if one is within the limit. */
+function snapCornersToGalaxies(positions) {
+  const galaxies = [];
+  for (const catalogIndex of visibleGalaxyIndices) galaxies.push(new THREE.Vector3().fromArray(galaxyScenePositions, catalogIndex * 3));
+  const used = new Set();
+  const shifts = new Array(positions.length).fill(null);
+  // Corners with the closest galaxy pick first, so a galaxy goes to the corner it is nearest.
+  const nearest = positions.map((position, index) => {
+    const ranked = galaxies.map((galaxy, galaxyIndex) => ({ galaxyIndex, distance: galaxy.distanceTo(position) }))
+      .filter((entry) => entry.distance <= CRYSTAL_SNAP_LIMIT_MPC).sort((a, b) => a.distance - b.distance).slice(0, 8);
+    return { index, ranked };
+  }).sort((a, b) => (a.ranked[0]?.distance ?? Infinity) - (b.ranked[0]?.distance ?? Infinity));
+  for (const { index, ranked } of nearest) {
+    const choice = ranked.find((entry) => !used.has(entry.galaxyIndex));
+    if (!choice) continue;
+    used.add(choice.galaxyIndex);
+    shifts[index] = galaxies[choice.galaxyIndex].clone().sub(positions[index]);
+  }
+  return shifts;     // null where no galaxy was close enough (the corner stays where the rule puts it)
+}
+
+/**
+ * Drawable crystal from one or more exact cells: faces (tinted by the neighbour across them), edges as lines,
+ * corner markers, enclosed bubbles. Corners shared by several cells are merged first so snapping moves a shared
+ * corner the same way everywhere; edges and faces are bent smoothly to follow the moved corners.
+ */
+function buildCrystalObjects(rule, cells, snap) {
+  const cornerKeys = new Map();
+  const cornerPositions = [];
+  const keyOf = (position) => position.toArray().map((value) => Math.round(value * 100)).join(",");
+  const globalIndex = (cellGeometry, localIndex) => {
+    const key = keyOf(cellGeometry.corners[localIndex].position);
+    if (!cornerKeys.has(key)) { cornerKeys.set(key, cornerPositions.length); cornerPositions.push(cellGeometry.corners[localIndex].position.clone()); }
+    return cornerKeys.get(key);
+  };
+  for (const cellGeometry of cells) cellGeometry.corners.forEach((corner, index) => globalIndex(cellGeometry, index));
+  const shifts = snap ? snapCornersToGalaxies(cornerPositions) : cornerPositions.map(() => null);
+  const shiftOf = (index) => shifts[index] || new THREE.Vector3();
+
+  /** An edge's samples (from its p to its q), bent by the two corners' shifts in proportion to arc length. */
+  const shiftedSamples = (cellGeometry, edge) => {
+    const g0 = globalIndex(cellGeometry, edge.p), g1 = globalIndex(cellGeometry, edge.q);
+    const lengths = [0];
+    for (let index = 1; index < edge.samples.length; index++) lengths.push(lengths[index - 1] + edge.samples[index].distanceTo(edge.samples[index - 1]));
+    const total = lengths[lengths.length - 1] || 1;
+    return edge.samples.map((point, index) => {
+      const fraction = lengths[index] / total;
+      return { point, shift: shiftOf(g0).clone().multiplyScalar(1 - fraction).add(shiftOf(g1).clone().multiplyScalar(fraction)) };
+    });
+  };
+
+  const edgePositions = [];
+  const drawnEdges = new Set();
+  for (const cellGeometry of cells) for (const edge of cellGeometry.edges) {
+    const g0 = globalIndex(cellGeometry, edge.p), g1 = globalIndex(cellGeometry, edge.q);
+    const key = `${Math.min(g0, g1)}-${Math.max(g0, g1)}-${[...edge.neighbours, cellGeometry.cell.index].sort((a, b) => a - b).join(".")}`;
+    if (drawnEdges.has(key)) continue;
+    drawnEdges.add(key);
+    const samples = shiftedSamples(cellGeometry, edge).map(({ point, shift }) => point.clone().add(shift));
+    for (let index = 0; index < samples.length - 1; index++) edgePositions.push(...samples[index].toArray(), ...samples[index + 1].toArray());
+  }
+
+  const facePositions = [], faceColors = [], faceIndices = [];
+  const drawnFaces = new Set();
+  const tint = new THREE.Color();
+  for (const cellGeometry of cells) for (const face of cellGeometry.faces) {
+    const pairKey = `${[cellGeometry.cell.index, face.neighbour.index].sort((a, b) => a - b).join("-")}-${face.cycle.map((item) => item.edge.p).join(".")}`;
+    if (drawnFaces.has(pairKey)) continue;
+    drawnFaces.add(pairKey);
+    // Boundary: the cycle's edge samples in order (dropping each edge's last point, the next edge's first).
+    const boundary = [];
+    for (const { edge, forward } of face.cycle) {
+      const samples = shiftedSamples(cellGeometry, edge);
+      const ordered = forward ? samples : [...samples].reverse();
+      for (let index = 0; index < ordered.length - 1; index++) boundary.push(ordered[index]);
+    }
+    if (boundary.length < 3) continue;
+    const centre = boundary.reduce((sum, item) => sum.add(item.point), new THREE.Vector3()).divideScalar(boundary.length);
+    const centreShift = boundary.reduce((sum, item) => sum.add(item.shift), new THREE.Vector3()).divideScalar(boundary.length);
+    const flatFace = face.surface.type === "plane";
+    const rings = flatFace ? 1 : CRYSTAL_FACE_RINGS;
+    tint.setHSL(((face.neighbour.index * 0.618034 + cellGeometry.cell.index * 0.414214) % 1), 0.5, 0.62);
+    const base = facePositions.length / 3;
+    facePositions.push(...projectOntoSurface(face.surface, centre).add(centreShift).toArray());
+    faceColors.push(tint.r, tint.g, tint.b);
+    for (let ringIndex = 1; ringIndex <= rings; ringIndex++) {
+      const fraction = ringIndex / rings;
+      for (const item of boundary) {
+        const onWall = ringIndex === rings ? item.point.clone() : projectOntoSurface(face.surface, centre.clone().lerp(item.point, fraction));
+        facePositions.push(...onWall.add(centreShift.clone().lerp(item.shift, fraction)).toArray());
+        faceColors.push(tint.r, tint.g, tint.b);
+      }
+    }
+    const count = boundary.length;
+    for (let index = 0; index < count; index++) faceIndices.push(base, base + 1 + index, base + 1 + ((index + 1) % count));
+    for (let ringIndex = 1; ringIndex < rings; ringIndex++) {
+      const inner = base + 1 + (ringIndex - 1) * count, outer = base + 1 + ringIndex * count;
+      for (let index = 0; index < count; index++) {
+        const next = (index + 1) % count;
+        faceIndices.push(inner + index, outer + index, outer + next, inner + index, outer + next, inner + next);
+      }
+    }
+  }
+
+  const group = new THREE.Group();
+  if (faceIndices.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(facePositions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(faceColors, 3));
+    geometry.setIndex(faceIndices);
+    geometry.computeVertexNormals();
+    group.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.2,
+      side: THREE.DoubleSide, depthWrite: false })));
+  }
+  if (edgePositions.length) {
+    const edgeGeometry = new LineSegmentsGeometry();
+    edgeGeometry.setPositions(edgePositions);
+    const edgeMaterial = new LineMaterial({ color: CRYSTAL_EDGE_COLOR, linewidth: 2, transparent: true, opacity: 0.9 });
+    edgeMaterial.resolution.set(window.innerWidth, window.innerHeight);
+    const edgeLines = new LineSegments2(edgeGeometry, edgeMaterial);
+    edgeLines.userData.isFatLine = true;
+    group.add(edgeLines);
+  }
+  const finalCorners = cornerPositions.map((position, index) => position.clone().add(shiftOf(index)));
+  // Corner markers: small white octahedra (a shape no galaxy point has).
+  for (const corner of finalCorners) {
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: CRYSTAL_CORNER_COLOR }));
+    marker.position.copy(corner);
+    group.add(marker);
+  }
+  for (const cellGeometry of cells) for (const bubble of cellGeometry.enclosed) {
+    const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshLambertMaterial({ color: "#9fd8ff",
+      transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
+    sphere.scale.setScalar(bubble.radius);
+    sphere.position.copy(bubble.centre);
+    group.add(sphere);
+  }
+
+  const snapped = shifts.filter(Boolean).map((shift) => shift.length()).sort((a, b) => a - b);
+  const stats = {
+    corners: cornerPositions.length, edges: drawnEdges.size, faces: drawnFaces.size,
+    enclosed: cells.reduce((sum, cellGeometry) => sum + cellGeometry.enclosed.length, 0),
+    snapped: snapped.length,
+    medianShift: snapped.length ? snapped[Math.floor(snapped.length / 2)] : 0,
+    maximumShift: snapped.length ? snapped[snapped.length - 1] : 0,
+  };
+  const cornerFor = (position) => {
+    const index = cornerKeys.get(keyOf(position));
+    return index === undefined ? position.clone() : finalCorners[index];
+  };
+  return { group, cornerPositions: finalCorners, stats, cornerFor };
+}
+
+/** The selected void's crystal, or the exact cells of every void whose centre lies in the region. */
+function buildSelectionCrystal() {
+  const radius = selectedRegionRadiusMpc();
+  const rule = cutState.wallRule;
+  const candidates = voidEntries(voidSelection.catalogKey, (centre) => centre.distanceTo(voidSelection.centre) <= radius + 3 * FOAM_CANDIDATE_REACH_MPC);
+  const own = candidates.find((entry) => entry.index === voidSelection.index);
+  if (!own) return null;
+  // Generous: curved-rule cells can be long and lopsided, and a corner dropped here leaves a face open.
+  const limitRadius = radius * 5;
+  const cellVoids = voidSelection.wallMode === "region"
+    ? candidates.filter((entry) => entry.centre.distanceTo(voidSelection.centre) <= radius)
+    : [own];
+  const cells = cellVoids.map((entry) => buildCell(rule, entry, candidates, voidSelection.centre, limitRadius));
+  const crystal = buildCrystalObjects(rule, cells, voidSelection.snapCorners);
+  // Clocks go on the selected void's own corners only (after any snapping).
+  const ownCell = cells.find((cellGeometry) => cellGeometry.cell.index === voidSelection.index);
+  crystal.ownCorners = ownCell.corners.map((corner) => crystal.cornerFor(corner.position));
+  crystal.ownCellStats = { corners: ownCell.corners.length, edges: ownCell.edges.length, faces: ownCell.faces.length, closed: ownCell.closed };
+  return crystal;
+}
+
 /** Rebuilds everything the Explorer draws for the selected void. */
 function rebuildSelectionView() {
   disposeSelectionObjects();
@@ -2533,18 +2988,21 @@ function rebuildSelectionView() {
     voidSelection.objects.push(spheres);
   }
   let corners = [];
+  voidSelection.crystalStats = null;
   if (voidSelection.wallMode !== "off" || voidSelection.showClocks) {
     const started = performance.now();
-    const walls = buildSelectionWalls();
+    const crystal = buildSelectionCrystal();
     voidSelection.lastFoamMilliseconds = performance.now() - started;
-    corners = walls.corners;
-    voidSelection.cornerCount = corners.length;
-    if (walls.mesh && voidSelection.wallMode !== "off") {
-      scene.add(walls.mesh);
-      voidSelection.objects.push(walls.mesh);
-    } else if (walls.mesh) {
-      walls.mesh.geometry.dispose();
-      walls.mesh.material.dispose();
+    if (crystal) {
+      corners = crystal.ownCorners;
+      voidSelection.cornerCount = corners.length;
+      voidSelection.crystalStats = { ...crystal.stats, own: crystal.ownCellStats };
+      if (voidSelection.wallMode !== "off") {
+        scene.add(crystal.group);
+        voidSelection.objects.push(crystal.group);
+      } else {
+        crystal.group.traverse((child) => { if (child.geometry) child.geometry.dispose(); if (child.material) child.material.dispose(); });
+      }
     }
   }
   if (voidSelection.showClocks) buildClocks(corners);
@@ -2552,6 +3010,8 @@ function rebuildSelectionView() {
     const arrows = buildGalaxyArrows();
     if (arrows) { scene.add(arrows); voidSelection.objects.push(arrows); }
   }
+  refreshClipping();
+  updateClockVisibility();
   describeSelection();
 }
 
@@ -2569,9 +3029,21 @@ function describeSelection() {
     + `showing galaxies within ${formatDistance(selectedRegionRadiusMpc())} of its centre.`;
   if (viewState.distanceModel !== "lcdm") { exploreNote.textContent = "Walls, clocks and flows need ΛCDM distances."; return; }
   const parts = [];
-  if (voidSelection.wallMode !== "off") {
-    parts.push(`${voidSelection.wallMode === "crystal" ? "Its crystal" : "All walls nearby"}, ${ { flat: "flat rule", soap: "soap rule", expansion: "expansion-push rule" }[cutState.wallRule]}: `
-      + `${voidSelection.cornerCount} corners where four voids meet (gold points: three voids). Built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`);
+  if (voidSelection.wallMode !== "off" && voidSelection.crystalStats) {
+    const stats = voidSelection.crystalStats;
+    const own = stats.own;
+    const euler = own.corners - own.edges + own.faces;
+    const rule = { flat: "flat rule (straight edges)", soap: "soap rule (curved edges)", expansion: "expansion-push rule (curved edges)" }[cutState.wallRule];
+    const snapText = voidSelection.snapCorners
+      ? ` ${stats.snapped} of ${stats.corners} corners sit on real galaxies (median shift ${stats.medianShift.toFixed(1)} Mpc, largest ${stats.maximumShift.toFixed(1)} Mpc).`
+      : " Corners are where the rule puts them.";
+    parts.push(`${voidSelection.wallMode === "crystal" ? "Its crystal" : "Exact cells of the voids centred in the region"}, ${rule}: `
+      + `its own cell has ${own.corners} corners, ${own.edges} edges, ${own.faces} faces (V − E + F = ${euler}${euler === 2
+        ? ", a closed cell ✓"
+        : cutState.wallRule === "flat"
+          ? ", not closed: part of it lies beyond the survey"
+          : ", not a simple closed cell: with curved walls a cell can wrap around a neighbour, giving faces with holes or rings, but this can also mean an edge was missed, so treat this drawing with caution"})`
+      + `${stats.enclosed ? `, plus ${stats.enclosed} neighbour(s) enclosed whole as bubbles` : ""}.${snapText} Built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`);
   }
   if (voidSelection.showClocks && voidSelection.clocks.length) {
     const centre = voidSelection.clocks.find((clock) => clock.isCentre);
@@ -2613,7 +3085,6 @@ function selectVoid(value) {
     if (viewState.maximumVelocity < farSideVelocity) setMaximumVelocity(Math.ceil(farSideVelocity / 1000) * 1000);
   }
   const active = voidSelection.active;
-  document.getElementById("cut-controls").classList.toggle("unavailable", active);
   document.getElementById("cut-unavailable-note").hidden = !active;
   document.getElementById("void-view-controls").classList.toggle("unavailable", !active);
   document.getElementById("void-leave").disabled = !active;
@@ -2759,7 +3230,10 @@ connectSegmented("void-catalog", "catalog", (catalog) => {
 });
 document.getElementById("cut-enabled").addEventListener("change", (event) => {
   cutState.enabled = event.target.checked;
-  if (cutState.enabled && cutState.offset === 0) cutState.offset = controls.target.dot(cutState.normal);
+  // Through the selected void's centre, or through the point the camera looks at.
+  if (cutState.enabled && (voidSelection.active || cutState.offset === 0)) {
+    cutState.offset = (voidSelection.active ? voidSelection.centre : controls.target).dot(cutState.normal);
+  }
   updateCut();
 });
 document.querySelectorAll("[data-cut-orientation]").forEach((button) => button.addEventListener("click", () => {
@@ -2847,6 +3321,7 @@ document.getElementById("void-margin-value").textContent = formatDistance(voidSe
 document.getElementById("void-show-maximal").addEventListener("change", (event) => { voidSelection.showMaximal = event.target.checked; rebuildSelectionView(); });
 connectSegmented("void-wall-mode", "voidWalls", (mode) => { voidSelection.wallMode = mode; rebuildSelectionView(); });
 document.getElementById("void-clocks").addEventListener("change", (event) => { voidSelection.showClocks = event.target.checked; rebuildSelectionView(); });
+document.getElementById("void-snap").addEventListener("change", (event) => { voidSelection.snapCorners = event.target.checked; rebuildSelectionView(); });
 connectSegmented("clock-reference", "clockReference", (reference) => {
   voidSelection.clockReference = reference;
   rebuildSelectionView();
