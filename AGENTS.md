@@ -93,8 +93,17 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   look different because VoidFinder splits that underdense region into several voids: 97% of the sphere lies in
   published voids, #13 34%, #9 20%, #120 18%, #203 11%. #13's maximal sphere is 19.3 h⁻¹ Mpc (R_eff 25.9), its centre
   16.5 h⁻¹ Mpc from Kirshner's, and 77% of #13 lies inside the sphere. Coordinates were re-checked (B1950 → ICRS
-  precession and cz → distance agree). Possible follow-up: select a "Boötes complex" (the catalog voids that fill
-  Kirshner's sphere) as one region.
+  precession and cz → distance agree). **Boötes complex (added 2026-12-06):** selectable for both
+  catalogs: the voids holding ≥ 10% of Kirshner's sphere (`bootesComplexMembers`; published #13, #9, #120, #203 =
+  34/20/18/11%, matching the Python check; ours #11, #48, #7). The region is centred on Kirshner's sphere, whose
+  radius stands in for the maximal radius; `voidSelection.members` lists the members and `index` is the largest. The
+  crystal draws all member cells (internal walls show the catalog's split; each closes, V − E + F = 2), clocks go on
+  all members' corners, and the Spheres and Pressure definitions count the members as one cell. With it, the sphere
+  crystal holds 91% of the δ < −0.7 region (37% for #13 alone).
+  **Sampling fix (same day):** the golden-angle spiral used to spread points through a ball was biased (its points
+  leaned ~3 h⁻¹ Mpc to one side, which first gave wrong complex shares). Both it and the local clock reference fit now
+  use `VoidGrid.evenPointsInBall` (R3 low-discrepancy sequence, self-tested). Local clock numbers shifted slightly:
+  Boötes (ours #11, b = 1.2, margin 50) centre +5.0 ppm (was +5.8), tilt 25.8 ppm per 100 Mpc (was ~28). 33 self-tests.
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
