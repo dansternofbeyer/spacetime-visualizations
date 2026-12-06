@@ -130,6 +130,7 @@
   .popout-close { padding: 3px 8px; }
   .popout-body { overflow-x: auto; }   /* on narrow screens only the table scrolls sideways */
   .data-table { font-size: 12.5px; }
+  #data-popout .foam-chart { height: auto; aspect-ratio: 560 / 260; max-width: 640px; }
   .data-table th { vertical-align: bottom; font-weight: 600; color: var(--muted); }
   .data-table td, .data-table th { padding: 4px 6px; }
   .data-table tbody tr:hover td { background: rgba(138, 180, 255, 0.07); }
@@ -229,7 +230,7 @@
     <div id="void-view-controls" class="unavailable">
       <label>Galaxies within the maximal sphere + <span class="value" id="void-margin-value"></span>
         <input type="range" id="void-margin" min="10" max="100" step="5" value="50"></label>
-      <label><input type="checkbox" id="void-show-maximal" checked> Show the selected void's maximal sphere (orange wireframe)</label>
+      <label><input type="checkbox" id="void-show-maximal" checked> Show the selected void's maximal sphere (wireframe: orange for our catalog, blue for the published one)</label>
       <p class="note" style="margin-bottom:2px">What counts as a void (all but the first are experimental):</p>
       <div class="segmented row" id="void-definition">
         <button data-definition="spheres" class="active">Spheres + wall rule</button>
@@ -336,22 +337,15 @@
 
     </details>
 
-    <details class="subsection" id="foam-panel">
-    <summary data-tip="Compare void walls with real foams: Plateau's angles, and Kelvin's and Weaire–Phelan's structures.">Foam tests: Plateau's laws and Weaire–Phelan</summary>
-      <p class="note">Voids treated as foam cells whose walls are the bisector planes between void centres (a Voronoi
-        tessellation), compared with random points and with Kelvin's and Weaire–Phelan's foams (flat-walled versions).</p>
-      <table class="foam-table" id="foam-table"></table>
-      <p class="note" id="foam-legend"></p>
-      <p class="note">Angles where three walls meet along an edge (Plateau: 120°):</p>
-      <canvas class="foam-chart" id="foam-dihedral-chart" width="560" height="260"></canvas>
-      <p class="note">Angles between edges meeting at a corner (Plateau: 109.47°):</p>
-      <canvas class="foam-chart" id="foam-vertex-chart" width="560" height="260"></canvas>
-      <p class="note" id="foam-summary"></p>
-    </details>
+    <div class="row" style="margin-top:8px"><button class="small" id="foam-open">Foam tests: Plateau's laws and Weaire–Phelan ↗</button></div>
+    <p class="note">Are voids shaped like the cells of a real foam? Opens the angle tests beside this panel.</p>
   </details>
 
 <details class="section" id="section-display" style="--hue: 320" open>
     <summary data-tip="Colours, units, point size and camera views.">Display</summary>
+  <label><input type="checkbox" id="show-galaxies" checked> Show galaxies</label>
+  <label>Point size <span class="value" id="size-value"></span>
+    <input type="range" id="size-slider" min="1" max="6" step="0.5" value="2"></label>
   <div class="segmented row" id="color-mode">
     <button data-color="velocity" class="active">Color by cz</button>
     <button data-color="magnitude">Color by brightness</button>
@@ -365,9 +359,6 @@
     <button data-units="mpc" class="active">Mpc</button>
     <button data-units="mly">Million light-years</button>
   </div>
-  <label><input type="checkbox" id="show-galaxies" checked> Show galaxies</label>
-  <label>Point size <span class="value" id="size-value"></span>
-    <input type="range" id="size-slider" min="1" max="6" step="0.5" value="2"></label>
   <div class="row">
     <button class="small" id="view-top">View from north pole</button>
     <button class="small" id="view-side">Side view (fit all)</button>
@@ -557,8 +548,21 @@
     <button class="small popout-close" id="data-popout-close" aria-label="Close" title="Close (Esc)">✕</button>
   </header>
   <p class="note" id="data-popout-context"></p>
-  <div class="popout-body"><table class="foam-table data-table" id="definition-table"></table></div>
-  <p class="note" id="data-popout-footnote"></p>
+  <div class="popout-view" id="popout-view-definitions" hidden>
+    <div class="popout-body"><table class="foam-table data-table" id="definition-table"></table></div>
+    <p class="note" id="data-popout-footnote"></p>
+  </div>
+  <div class="popout-view" id="popout-view-foam" hidden>
+      <p class="note">Voids treated as foam cells whose walls are the bisector planes between void centres (a Voronoi
+        tessellation), compared with random points and with Kelvin's and Weaire–Phelan's foams (flat-walled versions).</p>
+      <div class="popout-body"><table class="foam-table data-table" id="foam-table"></table></div>
+      <p class="note" id="foam-legend"></p>
+      <p class="note">Angles where three walls meet along an edge (Plateau: 120°):</p>
+      <canvas class="foam-chart" id="foam-dihedral-chart" width="560" height="260"></canvas>
+      <p class="note">Angles between edges meeting at a corner (Plateau: 109.47°):</p>
+      <canvas class="foam-chart" id="foam-vertex-chart" width="560" height="260"></canvas>
+      <p class="note" id="foam-summary"></p>
+  </div>
 </section>
 
 <section id="readout" class="panel">
@@ -3567,7 +3571,7 @@ function selectVoid(value) {
     if (viewState.maximumVelocity < farSideVelocity) setMaximumVelocity(Math.ceil(farSideVelocity / 1000) * 1000);
   }
   const active = voidSelection.active;
-  closePopout();       // any open comparison was about the previous selection
+  if (popoutView === "definitions") closePopout();   // the comparison was about the previous selection
   document.getElementById("cut-unavailable-note").hidden = !active;
   document.getElementById("void-view-controls").classList.toggle("unavailable", !active);
   document.getElementById("void-leave").disabled = !active;
@@ -4006,22 +4010,30 @@ function buildDefinitionView(definition) {
 /** Builds every cell-making definition for the selected void and lists how each one's cell compares. */
 // ----- Pop-out panel for wide data -----
 
-/** Shows the pop-out beside the controls with a title, a line saying which settings the data used, and a refresh action. */
-function openPopout(title, context, refresh) {
+/**
+ * Shows one view of the pop-out beside the controls ("definitions" or "foam"), with a title, a line saying which
+ * settings the data used, and a Recompute action (hidden when refresh is null).
+ */
+function openPopout(view, title, context, refresh = null) {
+  document.querySelectorAll("#data-popout .popout-view").forEach((element) => { element.hidden = element.id !== `popout-view-${view}`; });
   document.getElementById("data-popout-title").textContent = title;
   document.getElementById("data-popout-context").textContent = context;
+  document.getElementById("data-popout-refresh").hidden = !refresh;
   document.getElementById("data-popout").hidden = false;
+  popoutView = view;
   popoutRefresh = refresh;
 }
+let popoutView = null;
 let popoutRefresh = null;
 function closePopout() {
   document.getElementById("data-popout").hidden = true;
   popoutRefresh = null;
+  popoutView = null;
 }
 
 function compareDefinitions() {
   const table = document.getElementById("definition-table");
-  if (!voidSelection.active || viewState.distanceModel !== "lcdm") { closePopout(); return; }
+  if (!voidSelection.active || viewState.distanceModel !== "lcdm") { if (popoutView === "definitions") closePopout(); return; }
   const toHInverse = viewState.hubbleConstant / 100;
   const percent = (value) => (value === null ? "–" : `${Math.round(value * 100)}%`);
   const rows = [];
@@ -4036,7 +4048,7 @@ function compareDefinitions() {
       + `<td>${(cell.effectiveRadius * toHInverse).toFixed(1)}${cell.reachesEdge ? "*" : ""}</td><td>${cell.neighbours}</td>`
       + `<td>${percent(cell.lowDensityHeld)}</td><td>${percent(cell.lowDensityOverlap)}</td><td>${percent(cell.sphereOverlap)}</td><td>${Math.round(performance.now() - started)}</td></tr>`);
   }
-  openPopout(`Void definitions compared: ${voidSelectionTitle()}`,
+  openPopout("definitions", `Void definitions compared: ${voidSelectionTitle()}`,
     `Region: maximal sphere + ${formatDistance(voidSelection.marginMpc)}; wall rule ${cutState.wallRule}; clock reference ${voidSelection.clockReference}; `
     + `bias b = ${cutState.bias.toFixed(2)}; ridge joining δ < ${voidSelection.ridgeLink.toFixed(2)}; hill merging ${voidSelection.mergePercent}%; `
     + `galaxies slow bubbles: ${voidSelection.pressureMedium ? "yes" : "no"}. Change any of these, then Recompute.`, compareDefinitions);
@@ -4502,7 +4514,11 @@ document.getElementById("bias-slider").addEventListener("change", () => {
   if (voidSelection.active) rebuildSelectionView();
   if (viewState.colorMode === "propertime") rebuildGeometry();
 });
-document.getElementById("foam-panel").addEventListener("toggle", (event) => { if (event.target.open) showFoamPanel(); });
+document.getElementById("foam-open").addEventListener("click", () => {
+  openPopout("foam", "Foam tests: are voids shaped like the cells of a real foam?",
+    "Precomputed from both void catalogs (data/build_void_physics.py); the page's controls don't change these numbers.");
+  showFoamPanel();
+});
 connectSegmented("void-shape", "shape", (shape) => {
   voidCatalogState.shape = shape;
   updateVoidCatalogView();

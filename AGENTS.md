@@ -86,6 +86,15 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   "Compare all definitions ↗" opens a pop-out (`#data-popout`, `openPopout`/`closePopout`) beside the panel, with ✕,
   Esc, Recompute and a line naming the settings used; it closes when the selection changes (owner's request
   2026-12-06: the table had overflowed the side panel and couldn't be closed).
+  The foam tests moved into the same pop-out (a "foam" view; the "definitions" view holds the comparison).
+  Display now starts with Show galaxies and Point size. The selected void's maximal sphere is drawn in its catalog's
+  colour (orange ours, blue published); the label now says so.
+  **Boötes check (2026-12-06, `data/check_bootes_split.py`):** Kirshner's sphere (31 h⁻¹ Mpc) and published void #13
+  look different because VoidFinder splits that underdense region into several voids: 97% of the sphere lies in
+  published voids, #13 34%, #9 20%, #120 18%, #203 11%. #13's maximal sphere is 19.3 h⁻¹ Mpc (R_eff 25.9), its centre
+  16.5 h⁻¹ Mpc from Kirshner's, and 77% of #13 lies inside the sphere. Coordinates were re-checked (B1950 → ICRS
+  precession and cz → distance agree). Possible follow-up: select a "Boötes complex" (the catalog voids that fill
+  Kirshner's sphere) as one region.
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.
