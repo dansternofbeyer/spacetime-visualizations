@@ -73,6 +73,16 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   local): ridges hold 99% of the δ < −0.7 region (R_eff 36.9 h⁻¹ Mpc, 52% overlap with Kirshner); flow sources 100%
   (58%); sphere crystal 37% (29%). Corner clocks work for the cell definitions; galaxy snapping only for spheres.
   31 physics self-tests pass.
+  **Control panel clean-up (2026-12-06, owner's request; follows the shared `control-panels` skill in
+  `Claude Work/.claude/skills/`):** every panel group is a collapsible `<details class="section">` with its own faint
+  tint (`--hue`), the Void Explorer's groups are nested `details.subsection`s, each title has a "?" tooltip
+  (`data-tip`), and "Expand all / Collapse all" sit at the top. Default open: Distance, Which galaxies, Section cut,
+  Void Explorer (only "Zoom in on one void" inside), Display; closed: the other subsections, Settings, Physics notes;
+  on phones only the first section starts open. Segmented controls get a collapsed "How … works" panel from
+  `CONTROL_EXPLANATIONS` (keep it in step with the methods); the method text moved out of the Void Explorer's live
+  note, which now keeps only the numbers. Settings files save every `#controls details[id]` open state.
+  Fixed: `hidden` option rows (definition sliders, snap) were still shown because `label { display: block }` overrode
+  it; a global `[hidden] { display: none !important }` rule now wins.
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.

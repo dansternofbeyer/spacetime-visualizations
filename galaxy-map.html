@@ -44,6 +44,7 @@
     --warning: #ffcf7a;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* so display rules (label { display: block }) can't override it */
   html, body { margin: 0; height: 100%; background: var(--background); color: var(--text);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
   #scene { position: fixed; inset: 0; }
@@ -82,8 +83,34 @@
   footer a { color: var(--muted); pointer-events: auto; }
   #panel-toggle { display: none; }
   h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 12px 0 4px; }
-  details.explorer { margin-top: 14px; border-top: 1px solid var(--panel-border); padding-top: 6px; }
-  details.explorer > summary { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+  /* ----- Control sections (collapsible, tinted, with tooltips; see the control-panels skill) ----- */
+  details.section { --hue: 220; margin: 8px 0; padding: 2px 8px 6px; border-radius: 8px;
+    background: hsla(var(--hue), 60%, 60%, 0.07); border: 1px solid hsla(var(--hue), 55%, 65%, 0.22); }
+  details.subsection { margin: 6px 0; padding: 1px 7px 5px; border-radius: 6px; background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(140, 160, 210, 0.14); }
+  details.section > summary, details.subsection > summary { position: relative; list-style: none; display: flex;
+    align-items: center; gap: 6px; padding: 5px 0; color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.06em; font-weight: 600; }
+  details.subsection > summary { font-size: 11px; font-weight: 500; }
+  details.section > summary::-webkit-details-marker, details.subsection > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before, details.subsection > summary::before { content: "▸"; color: hsl(var(--hue, 220), 60%, 72%);
+    transition: transform 0.15s; display: inline-block; }
+  details.section[open] > summary::before, details.subsection[open] > summary::before { transform: rotate(90deg); }
+  details.section > summary:hover, details.subsection > summary:hover { color: var(--text); }
+  .summary-title { flex: 1; }
+  .tip { flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--panel-border);
+    font-size: 11px; line-height: 15px; text-align: center; color: var(--muted); cursor: help; text-transform: none; }
+  .tip:hover, .tip:focus { color: var(--text); border-color: var(--accent); outline: none; }
+  .tip:hover::after, .tip:focus::after { content: attr(data-tip); position: absolute; left: 0; right: 0; top: 100%;
+    z-index: 4; padding: 6px 8px; border-radius: 6px; background: #0b1020; border: 1px solid var(--accent);
+    color: var(--text); font-size: 12px; font-weight: 400; line-height: 1.4; letter-spacing: normal; text-align: left;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+  details.explain { margin: 6px 0 4px; padding: 0 8px; border-radius: 6px; background: rgba(138, 180, 255, 0.06);
+    border: 1px solid rgba(138, 180, 255, 0.18); font-size: 12px; }
+  details.explain > summary { padding: 4px 0; color: var(--accent); font-size: 12px; }
+  details.explain > div { padding: 0 0 6px; color: var(--text); line-height: 1.45; }
+  details.explain p { margin: 4px 0; }
+  .section-tools { margin: 4px 0 2px; }
   .unavailable { opacity: 0.4; pointer-events: none; }
   select { width: 100%; background: #1b2236; color: var(--text); border: 1px solid var(--panel-border); border-radius: 6px;
     padding: 5px 6px; font: inherit; font-size: 12.5px; }
@@ -105,6 +132,7 @@
     footer { bottom: 0; padding: 4px 8px 6px; background: rgba(5, 7, 13, 0.85); }
     .footer-extra { display: none; }
     #controls.collapsed > :not(#panel-toggle):not(h1) { display: none; }
+    .tip:hover::after, .tip:focus::after { font-size: 12.5px; }
     #panel-toggle { display: inline-block; float: right; }
     #readout { top: 8px; left: 8px; right: 8px; width: auto; font-size: 12.5px; }
   }
@@ -120,7 +148,13 @@
     northern sky), 6dFGS (the southern sky), 2MRS (the whole sky) and SDSS (a deep northern cap),
     placed by their measured redshift.</p>
 
-  <h2>Distance from redshift</h2>
+  <div class="row section-tools">
+    <button class="small" id="sections-expand">Expand all</button>
+    <button class="small" id="sections-collapse">Collapse all</button>
+  </div>
+
+  <details class="section" id="section-distance" style="--hue: 210" open>
+    <summary data-tip="How redshifts become distances. This changes where every galaxy sits.">Distance from redshift</summary>
   <div class="segmented row" id="distance-model">
     <button data-model="lcdm" class="active">ΛCDM comoving</button>
     <button data-model="hubble">Hubble law cz/H₀</button>
@@ -132,7 +166,10 @@
     <button class="small" data-hubble="73.04">SH0ES 2022 (73.04)</button>
   </div>
 
-  <h2>Which galaxies</h2>
+  </details>
+
+  <details class="section" id="section-galaxies" style="--hue: 160" open>
+    <summary data-tip="Choose which surveys are shown and how far out to go.">Which galaxies</summary>
   <div class="segmented row" id="sample">
     <button data-sample="all" class="active">All surveys</button>
     <button data-sample="cfa2">CfA2</button>
@@ -145,7 +182,10 @@
     <input type="range" id="velocity-slider" min="0" max="1000" step="1"></label>
   <p class="note">Log scale: all the way right shows every object with a redshift, out to the farthest quasar.</p>
 
-  <h2>Section cut</h2>
+  </details>
+
+  <details class="section" id="section-cut" style="--hue: 40" open>
+    <summary data-tip="Slice the map with a movable slab to look inside it. Everything outside the slab is hidden.">Section cut</summary>
   <div id="cut-controls">
     <label><input type="checkbox" id="cut-enabled"> Cut through the map (drag the arrow to move it)</label>
     <div class="row">
@@ -161,10 +201,13 @@
   </div>
   <p class="note" id="cut-unavailable-note" hidden>Selecting a void turns the cut off; switch it back on to slice through the void.</p>
 
-  <details class="explorer" id="void-explorer" open>
-    <summary>Void Explorer</summary>
+  </details>
 
-    <h3>Zoom in on one void</h3>
+  <details class="section" id="void-explorer" style="--hue: 265" open>
+    <summary data-tip="Voids, the huge empty regions between galaxy walls: pick one, try different ways of defining it, and see its clocks and flows.">Void Explorer</summary>
+
+    <details class="subsection" id="sub-void-zoom" open>
+    <summary data-tip="Select one void and explore it: its cell, clocks at its corners and galaxy motions.">Zoom in on one void</summary>
     <select id="void-select"></select>
     <div class="row" style="margin-top:6px">
       <button class="small" id="void-leave" disabled>Back to the whole map</button>
@@ -213,7 +256,10 @@
       <p class="note" id="void-explore-note"></p>
     </div>
 
-    <h3>Wall drawing rule</h3>
+    </details>
+
+    <details class="subsection" id="sub-wall-rule">
+    <summary data-tip="How walls between catalog voids are placed. Used by “Spheres + wall rule” and by the walls on the cut.">Wall drawing rule</summary>
     <div class="segmented row" id="wall-rule">
       <button data-rule="flat" class="active">Flat (Laguerre)</button>
       <button data-rule="soap">Soap (p ∝ 1/R)</button>
@@ -226,7 +272,10 @@
     <p class="experimental">"Soap" and "Expansion push" walls are experimental drawing methods, not measured walls.
       Walls are worked out from the chosen voids even when the void spheres are switched off.</p>
 
-    <h3>Walls and flows on the section cut</h3>
+    </details>
+
+    <details class="subsection" id="sub-cut-walls">
+    <summary data-tip="Draw bubble walls and predicted outflow arrows on the section cut.">Walls and flows on the section cut</summary>
     <div class="segmented row" id="wall-mode">
       <button data-mode="off" class="active">No walls</button>
       <button data-mode="plane">Walls on the cut</button>
@@ -236,11 +285,17 @@
     <label><input type="checkbox" id="cut-relative" checked> Arrows relative to the cut's average flow</label>
     <p class="note" id="cut-note"></p>
 
-    <h3>Galaxy bias</h3>
+    </details>
+
+    <details class="subsection" id="sub-bias">
+    <summary data-tip="Galaxies cluster more strongly than matter as a whole, by a factor b. Potentials, flows and clocks are scaled by it.">Galaxy bias</summary>
     <label>b <span class="value" id="bias-value"></span>
       <input type="range" id="bias-slider" min="1" max="2" step="0.05" value="1.2"></label>
 
-    <h3>Void spheres (sphere-fitting)</h3>
+    </details>
+
+    <details class="subsection" id="sub-void-spheres">
+    <summary data-tip="Show void catalogs as spheres: ours (built from these data) or the published 2023 SDSS catalog.">Void spheres (sphere-fitting)</summary>
     <div class="segmented row" id="void-catalog">
       <button data-catalog="off" class="active">Off</button>
       <button data-catalog="ours">Ours</button>
@@ -254,7 +309,10 @@
     <p class="note" id="void-catalog-note"></p>
     <label><input type="checkbox" id="show-published-voids" checked> Boötes Void as published (Kirshner et al. 1987)</label>
 
-    <h3>Density contrast (SDSS)</h3>
+    </details>
+
+    <details class="subsection" id="sub-density">
+    <summary data-tip="The smoothed SDSS density field δ, with surfaces around its emptiest regions.">Density contrast (SDSS)</summary>
     <div class="segmented row" id="density-tier">
       <button data-tier="off" class="active">Off</button>
       <button data-tier="detailed">Detailed, z &lt; 0.114</button>
@@ -265,8 +323,10 @@
     <p class="note" id="density-note">δ = n/n̄ − 1 compares the local number of luminous SDSS galaxies with the average.
       Blue surfaces enclose regions emptier than the threshold.</p>
 
-    <details id="foam-panel">
-      <summary>Foam tests: Plateau's laws and Weaire–Phelan</summary>
+    </details>
+
+    <details class="subsection" id="foam-panel">
+    <summary data-tip="Compare void walls with real foams: Plateau's angles, and Kelvin's and Weaire–Phelan's structures.">Foam tests: Plateau's laws and Weaire–Phelan</summary>
       <p class="note">Voids treated as foam cells whose walls are the bisector planes between void centres (a Voronoi
         tessellation), compared with random points and with Kelvin's and Weaire–Phelan's foams (flat-walled versions).</p>
       <table class="foam-table" id="foam-table"></table>
@@ -279,7 +339,8 @@
     </details>
   </details>
 
-  <h2>Display</h2>
+<details class="section" id="section-display" style="--hue: 320" open>
+    <summary data-tip="Colours, units, point size and camera views.">Display</summary>
   <div class="segmented row" id="color-mode">
     <button data-color="velocity" class="active">Color by cz</button>
     <button data-color="magnitude">Color by brightness</button>
@@ -302,7 +363,10 @@
   </div>
   <p class="note" id="count-note"></p>
 
-  <h2>Settings</h2>
+  </details>
+
+  <details class="section" id="section-settings" style="--hue: 100">
+    <summary data-tip="Save the whole page state to a small text file, or load one.">Settings</summary>
   <div class="row">
     <button class="small" id="settings-export">Export settings (.txt)</button>
     <button class="small" id="settings-load">Load settings…</button>
@@ -311,8 +375,10 @@
   <p class="note" id="settings-note">Saves every control, the selected void, the section cut and the camera view to a small
     text file. Load it back here, or drop it into a chat to have it made the page's starting state.</p>
 
-  <details id="physics-notes-panel">
-    <summary>Physics notes</summary>
+  </details>
+
+  <details class="section" id="physics-notes-panel" style="--hue: 0">
+    <summary data-tip="The equations and sources behind the page.">Physics notes</summary>
     <div id="physics-notes">
       <p><b>Redshift.</b> CfA2, 6dFGS and 2MRS list cz, the measured redshift z times the speed of light; SDSS lists z,
         stored here as cz with the SI value 299 792.458 km/s. CfA2 used c = 299 792.5 km/s; the other surveys are taken to
@@ -3947,21 +4013,178 @@ function describeDefinition(stats) {
       + `blue surfaces run fast, red slow. Centre ${(stats.centre * 1e6).toFixed(2)} ppm. Contours are open where they leave the region or the survey. `
       + `Built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`;
   }
-  const how = {
-    ridges: "Every voxel runs downhill in δ to a density minimum; walls sit on the density ridges between basins (as in ZOBOV/VIDE).",
-    hills: `Every voxel climbs the potential Φ to a hill top; walls sit in the potential valleys between hills. Uses the ${frame}.`,
-    sources: `Every voxel is traced upstream along the linear-theory flow to where it came from; walls sit where outflows from neighbouring sources collide. Uses the ${frame}.`,
-    pressure: `Each void's maximal sphere is inflated, growing at a speed proportional to its outflow ("pressure")${voidSelection.pressureMedium ? ", slowed by galaxies (speed ∝ 1/(2 + δ))" : ""}; a bubble stops where it meets a neighbour, and can't pass through one (unlike the expansion-push rule).`,
-  }[stats.definition];
   const merge = stats.mergeText ? ` ${stats.basinsBefore} raw basins, ${stats.basinsAfter} after ${stats.mergeText} (counted over the padded box).` : "";
   const fit = [];
   if (stats.lowDensityOverlap !== null) fit.push(`it holds ${Math.round(stats.lowDensityHeld * 100)}% of the δ < ${densityState.threshold.toFixed(2)} region around the void (overlap ${Math.round(stats.lowDensityOverlap * 100)}%)`);
   if (stats.sphereOverlap !== null) fit.push(`overlap ${Math.round(stats.sphereOverlap * 100)}% with the published Boötes sphere`);
-  return `${VOID_DEFINITION_NAMES[stats.definition]}: ${how}${merge} Its cell: effective radius ${(stats.effectiveRadius * toHInverse).toFixed(1)} h⁻¹ Mpc `
+  return `${VOID_DEFINITION_NAMES[stats.definition]}${stats.definition === "hills" || stats.definition === "sources" ? `, ${frame}` : ""}:${merge} Its cell: effective radius ${(stats.effectiveRadius * toHInverse).toFixed(1)} h⁻¹ Mpc `
     + `(${formatDistance(stats.effectiveRadius)}), ${stats.neighbours} neighbouring cells${stats.reachesEdge ? ", reaches the region's edge (cut off there)" : ""}`
     + `${fit.length ? `; ${fit.join(", ")}` : ""}. ${stats.corners} corners where four cells meet carry clocks. `
     + `Voxels ${stats.voxel.toFixed(1)} Mpc; built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`;
 }
+
+// ===== Control sections: tooltips, "How it works" panels, expand/collapse (see the control-panels skill) =====
+
+/**
+ * Gives every section title in the panel a "?" that shows its data-tip on hover, keyboard focus or tap, and
+ * wires the Expand all / Collapse all buttons. Clicking the "?" must not open or close the section.
+ */
+function setUpControlSections(panel) {
+  for (const summary of panel.querySelectorAll("details.section > summary[data-tip], details.subsection > summary[data-tip]")) {
+    const title = document.createElement("span");
+    title.className = "summary-title";
+    title.append(...summary.childNodes);
+    const tip = document.createElement("span");
+    tip.className = "tip";
+    tip.tabIndex = 0;
+    tip.textContent = "?";
+    tip.dataset.tip = summary.dataset.tip;
+    tip.setAttribute("role", "note");
+    tip.setAttribute("aria-label", summary.dataset.tip);
+    tip.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); tip.focus(); });
+    summary.append(title, tip);
+  }
+  const sections = () => panel.querySelectorAll("details.section, details.subsection");
+  document.getElementById("sections-expand").addEventListener("click", () => sections().forEach((section) => { section.open = true; }));
+  document.getElementById("sections-collapse").addEventListener("click", () => sections().forEach((section) => { section.open = false; }));
+}
+
+/**
+ * Below each segmented button group listed in explanations, adds a collapsed "How <choice> works" panel whose
+ * text follows the selected button. explanations: { groupId: { optionValue: "HTML text", … }, … }.
+ */
+function setUpExplanations(explanations) {
+  for (const [groupId, texts] of Object.entries(explanations)) {
+    const group = document.getElementById(groupId);
+    if (!group) continue;
+    const panel = document.createElement("details");
+    panel.className = "explain";
+    const summary = document.createElement("summary");
+    const body = document.createElement("div");
+    panel.append(summary, body);
+    group.after(panel);
+    const show = () => {
+      const active = group.querySelector("button.active");
+      const attribute = active && [...active.attributes].find((item) => item.name.startsWith("data-"));
+      const text = attribute && texts[attribute.value];
+      panel.hidden = !text;
+      if (!text) return;
+      summary.textContent = `How “${active.textContent.trim()}” works`;
+      body.innerHTML = text;
+    };
+    // Runs after the group's own click handler has moved the "active" class.
+    group.addEventListener("click", () => setTimeout(show));
+    show();
+  }
+}
+
+// What each choice of a segmented control does and how it is calculated, shown in its "How … works" panel.
+// Keep these in step with the code and the physics notes: change a method, change its text.
+const CONTROL_EXPLANATIONS = {
+  "distance-model": {
+    lcdm: `<p>Turns each redshift into the galaxy's distance <i>today</i> (comoving distance) in a flat ΛCDM universe with
+      Planck 2018 parameters: D = (c/H₀) ∫ dz / E(z), with E(z) = √(Ω<sub>m</sub>(1+z)³ + Ω<sub>γ</sub>(1+z)⁴ + Ω<sub>Λ</sub>)
+      (Hogg 1999). The density field, voids, potential, flows and clocks are all built in these coordinates.</p>`,
+    hubble: `<p>Distance = cz / H₀, the straight-line Hubble law. It is the low-redshift limit of the ΛCDM formula and
+      drifts from it as z grows (about 1% too far at z = 0.05). Shown for comparison; the void, wall, flow and clock
+      layers need ΛCDM distances and switch off here.</p>`,
+  },
+  sample: {
+    all: `<p>All four surveys together, merged into one map: about 820,000 galaxies with measured redshifts.</p>`,
+    cfa2: `<p>The CfA2 Redshift Survey (J. Huchra et al., Smithsonian Astrophysical Observatory): bright galaxies,
+      mostly in the northern sky. It was the survey that revealed the cosmic web's walls and voids.</p>`,
+    "6dfgs": `<p>The 6dF Galaxy Survey (Jones et al. 2004, 2009), covering the southern sky.</p>`,
+    "2mrs": `<p>The 2MASS Redshift Survey (Huchra et al. 2012): galaxies chosen in near-infrared light over almost the
+      whole sky, including close to the Milky Way's plane, where dust hides galaxies in visible light.</p>`,
+    sdss: `<p>The Sloan Digital Sky Survey, DR17: a deep cap of the northern sky. The density field, void catalogs,
+      potential, velocity flows and clocks on this page are all computed from SDSS galaxies.</p>`,
+    slice: `<p>The thin wedge of sky from the CfA survey published by de Lapparent, Geller &amp; Huchra (1986), "A slice of
+      the universe". Its bubble-like pattern of walls around empty regions first made the cosmic web famous.</p>`,
+  },
+  "void-definition": {
+    spheres: `<p>Starts from the void catalog's <b>maximal spheres</b> (VoidFinder: the largest spheres that fit between
+      galaxies) and places the walls between them with the <b>wall drawing rule</b> below. Walls are computed exactly
+      (planes or spheres), and corners are where three walls meet. "Its crystal" is the selected void's own cell.</p>`,
+    ridges: `<p>1. The density contrast δ = n/n̄ − 1 is measured from SDSS galaxies on a 4 h⁻¹ Mpc grid, smoothed over
+      8 h⁻¹ Mpc.<br>2. From every point, step to the steepest-downhill neighbour until reaching a density minimum. All
+      points that end at the same minimum form one <b>basin</b> (a "zone" in the ZOBOV void finder, Neyrinck 2008).<br>
+      3. Neighbouring basins are joined when the ridge between them is emptier than the slider value. VIDE (Sutter et al.
+      2015) uses δ = −0.8, i.e. 20% of the mean density.</p><p>Walls sit on the density ridges, where galaxies collect.
+      Experimental.</p>`,
+    hills: `<p>Where matter is missing, the gravitational potential Φ is <b>high</b>: from Poisson's equation, ∇²Φ = 4πGρ̄δ,
+      so a void is a hill of Φ. Φ is solved from the SDSS density field (divided by the galaxy bias b).</p><p>From every
+      point, climb to the steepest-uphill neighbour until reaching a hilltop; points sharing a hilltop form one void,
+      and walls lie in the potential valleys. The slider merges hills separated by shallow dips.</p><p>Clocks tick at
+      dτ/dt ≈ 1 + Φ/c² − v²/2c², so these are also the regions whose clocks run fastest. With <b>Local</b> clocks the
+      region's mean pull and uniform slope are removed first. Experimental.</p>`,
+    sources: `<p>In linear theory, matter flows out of voids with peculiar velocity v = −β H ∇∇⁻²δ (β = f/b). Each point is linked
+      to the neighbour lying most nearly <b>upstream</b>, and the links are followed back to where the flow begins;
+      points sharing a source form one void. Walls sit where outflows from neighbouring voids collide.</p><p>Because
+      v ∝ −∇Φ in linear theory, this should nearly match Potential hills; the differences come from tracing the flow on
+      a grid. With <b>Local</b> clocks the region's shared drift is removed first. Experimental.</p>`,
+    contours: `<p>Surfaces of equal clock rate, dτ/dt − 1 = Φ/c² − v²/2c² (a few parts per million). Blue surfaces run
+      fast, red slow. There are no cells or walls: the void is the hill the contours ring. Easiest to read in a thin
+      section cut with <b>Local</b> clocks, where they look like a topographic map. Experimental.</p>`,
+    pressure: `<p>Each void starts as its maximal sphere and grows outward at a speed proportional to its measured outflow
+      (its "pressure"), optionally slowed by galaxies (speed × 1/(2 + δ)). A bubble stops where it meets another and
+      can never pass through one, so every void stays in one piece. This is a crystal-growth Voronoi diagram
+      (Kobayashi &amp; Sugihara 2002), computed with Dijkstra's shortest-path method on the grid. It is a relaxed
+      version of the Expansion push wall rule. Experimental.</p>`,
+  },
+  "void-wall-mode": {
+    off: `<p>No walls are drawn. Clocks still sit at the corners if they're switched on.</p>`,
+    crystal: `<p>Only the walls of the selected void's own cell, its "crystal", so you can see its shape.</p>`,
+    region: `<p>Every wall inside the region, so the neighbouring voids' cells show too.</p>`,
+  },
+  "clock-reference": {
+    local: `<p>A uniform gravitational pull, and a drift everything shares, can't be felt by clocks falling together (the
+      equivalence principle). So the region's mean potential, its uniform slope and its mean velocity are removed,
+      leaving the void's own potential hill.</p>`,
+    cosmic: `<p>Clock rates relative to the average over the whole survey box. A large-scale slope across the survey
+      (about 28 ppm per 100 Mpc near Boötes) can dominate, so every clock in a region may read the same sign.</p>`,
+  },
+  "wall-rule": {
+    flat: `<p>Each void claims the points nearest to it by <b>power distance</b> |x − c|² − R², so every wall is a flat plane
+      and every cell is convex (a Laguerre, or power, diagram: Aurenhammer 1987). Bigger voids push their walls farther
+      out.</p>`,
+    soap: `<p>Distance is measured in units of each void's radius, |x − c| / R. The walls become spheres bulging into the
+      smaller void, like soap films between bubbles of unequal pressure (a bubble's pressure falls as 1/R). Cells are
+      cut off at the region's edge. Experimental.</p>`,
+    expansion: `<p>Distance is measured in units of each void's outflow speed, |x − c| / v<sub>out</sub>, so faster-expanding
+      voids push their walls farther out. The walls are spheres. "Pressure bubbles" in the Void Explorer is a relaxed
+      version of this rule. Experimental.</p>`,
+  },
+  "wall-mode": {
+    off: `<p>No walls on the section cut.</p>`,
+    plane: `<p>Where the cut meets the bubble walls (placed by the wall rule and catalog above), drawn as white lines on
+      the cut.</p>`,
+    foam: `<p>The bubble walls in 3D through the thickness of the cut's slab, tinted by the pair of voids they separate.
+      Gold points mark where three or more voids meet.</p>`,
+  },
+  "void-shape": {
+    maximal: `<p>Each void's <b>maximal sphere</b>: the largest empty sphere the VoidFinder algorithm (Hoyle &amp; Vogeley
+      2002) found in it.</p>`,
+    holes: `<p>Each void as the union of all its overlapping spheres ("holes"), which follows the void's real shape
+      more closely.</p>`,
+  },
+  "density-tier": {
+    detailed: `<p>SDSS galaxies brighter than M<sub>r</sub> ≈ −20.9 out to z = 0.114 (a volume-limited sample), counted
+      on a 4 h⁻¹ Mpc grid and smoothed with σ = 8 h⁻¹ Mpc. Fine enough to see single voids such as Boötes.</p>`,
+    deep: `<p>Only the brightest SDSS galaxies (M<sub>r</sub> &lt; −22.7) out to z = 0.24, on a 10 h⁻¹ Mpc grid smoothed
+      with σ ≈ 21 h⁻¹ Mpc. It reaches deeper, but only the largest structures survive.</p>`,
+  },
+  "color-mode": {
+    velocity: `<p>Colour by measured cz (redshift × speed of light), which roughly follows distance.</p>`,
+    magnitude: `<p>Colour by apparent brightness. Distant galaxies look faint, so far out the surveys see only the
+      brightest ones.</p>`,
+    survey: `<p>Colour by the survey each galaxy came from.</p>`,
+    mass: `<p>Stellar mass from the MPA–JHU catalog (SDSS galaxies only), log₁₀ M★ from 9 to 11.5. Grey where there's no
+      estimate.</p>`,
+    propertime: `<p>How fast a clock at each galaxy ticks compared with cosmic time, dτ/dt − 1 = Φ/c² − v²/2c², in parts per
+      million, from the potential and the predicted motion. Blue runs fast, red slow; the scale fits the galaxies
+      shown.</p>`,
+  },
+};
 
 // ===== Settings: export, load, and the page's starting state =====
 
@@ -3970,8 +4193,6 @@ const SETTINGS_VERSION = 1;
 const INITIAL_SETTINGS = {"page":"galaxy-map.html","version":1,"saved":"2026-12-05T20:40:37.636Z","settings":{"segmented":{"distance-model":{"attribute":"data-model","value":"lcdm"},"sample":{"attribute":"data-sample","value":"all"},"void-wall-mode":{"attribute":"data-void-walls","value":"crystal"},"clock-reference":{"attribute":"data-clock-reference","value":"cosmic"},"wall-rule":{"attribute":"data-rule","value":"flat"},"wall-catalog":{"attribute":"data-wall-catalog","value":"ours"},"wall-mode":{"attribute":"data-mode","value":"off"},"void-catalog":{"attribute":"data-catalog","value":"off"},"void-shape":{"attribute":"data-shape","value":"maximal"},"density-tier":{"attribute":"data-tier","value":"detailed"},"color-mode":{"attribute":"data-color","value":"mass"},"units":{"attribute":"data-units","value":"mpc"}},"checkboxes":{"cut-enabled":false,"cut-density":false,"void-show-maximal":false,"void-snap":false,"void-clocks":false,"void-galaxy-arrows":false,"void-arrows-relative":false,"cut-arrows":false,"cut-relative":false,"show-published-voids":true,"show-galaxies":true},"ranges":{"hubble-slider":67.66,"velocity-slider":365,"cut-offset":67,"cut-thickness":85,"void-margin":30,"clock-time":13.8,"bias-slider":1.55,"threshold-slider":-0.7,"size-slider":2},"selects":{"void-select":"published:13"},"panels":{"void-explorer":true,"foam-panel":false,"physics-notes-panel":false},"sectionCut":{"enabled":false,"normal":[0,1,0],"offset":156.215,"thickness":85},"camera":{"position":[-41.596,200.075,216.604],"target":[-134.623,154.655,100.779],"up":[0,1,0]}}};
 // Controls that are not settings.
 const SETTINGS_EXCLUDED_IDS = new Set(["settings-file", "panel-toggle"]);
-// Details panels whose open/closed state is saved.
-const SETTINGS_PANELS = ["void-explorer", "foam-panel", "physics-notes-panel"];
 
 /** Everything needed to recreate the current view: every control, the section cut, the camera. */
 function collectSettings() {
@@ -3987,7 +4208,8 @@ function collectSettings() {
     if (input.type === "range") ranges[input.id] = Number(input.value);
   }
   for (const select of document.querySelectorAll("#controls select[id]")) selects[select.id] = select.value;
-  const panels = Object.fromEntries(SETTINGS_PANELS.map((id) => [id, document.getElementById(id).open]));
+  // Every named section's open/closed state (explanation panels have no id and aren't saved).
+  const panels = Object.fromEntries([...document.querySelectorAll("#controls details[id]")].map((panel) => [panel.id, panel.open]));
   const round = (vector) => vector.toArray().map((value) => Number(value.toFixed(3)));
   return {
     page: "galaxy-map.html",
@@ -4421,6 +4643,12 @@ document.getElementById("size-value").textContent = `${viewState.pointSize} px`;
 if (window.innerWidth <= 760) document.getElementById("panel-toggle").click();
 setHubbleConstant(Planck2018.hubbleConstant);
 viewFromSide();
+setUpControlSections(document.getElementById("controls"));
+// On a phone the panel shares the screen with the map, so start with only the first section open.
+if (window.matchMedia("(max-width: 760px)").matches) {
+  document.querySelectorAll("#controls details.section:not(#section-distance)").forEach((section) => { section.open = false; });
+}
+setUpExplanations(CONTROL_EXPLANATIONS);
 if (INITIAL_SETTINGS) applySettings(INITIAL_SETTINGS);
 if (new URLSearchParams(location.search).has("selftest")) showSelfTestPanel();
 animate();
