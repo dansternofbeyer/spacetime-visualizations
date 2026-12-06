@@ -10,7 +10,7 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 
 ## Current state (2026-11-15)
 
-- `galaxy-map.html`: working prototype, a 3D map of ~823,800 galaxies (CfA2 north + 6dFGS south + 2MRS whole sky + SDSS
+- `galaxy-map.html` (titled "Galaxy Redshift and Void Explorer Map" since 2026-12-06; file name kept so links work): working prototype, a 3D map of ~823,800 galaxies (CfA2 north + 6dFGS south + 2MRS whole sky + SDSS
   northern cap to z = 0.25), with the published Boötes Void drawn and a "focus" slice through it.
   **Void work (owner's plan, 2026-11-30):** phase 1 done (SDSS + Boötes Void). Phase 2 done: SDSS density contrast δ in two
   tiers (`data/build_density_field.py`), drawn as void surfaces (naive surface nets, threshold slider) and, in Boötes focus,
@@ -130,7 +130,7 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 | Path | Purpose |
 |---|---|
 | `index.html` | Landing page |
-| `galaxy-map.html` | Galaxy redshift map, four surveys + published voids (physics core + three.js view) |
+| `galaxy-map.html` | Galaxy Redshift and Void Explorer Map: four surveys, voids, Void Explorer (physics core + three.js view) |
 | `data/sdss-galaxies.js` | SDSS galaxies as packed base64 binary columns; built by `data/fetch_sdss.py` then `data/build_sdss.py` (run after the other surveys) |
 | `data/published-voids.js` | Voids from the literature (Boötes so far); built by `data/build_published_voids.py` |
 | `data/check_bootes_void.py` | Checks the Boötes Void's underdensity in SDSS |

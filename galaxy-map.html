@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
-  galaxy-map.html — 3D map of the nearby universe from the CfA2, 6dFGS, 2MRS and SDSS redshift surveys.
+  galaxy-map.html — Galaxy Redshift and Void Explorer Map: a 3D map of the nearby universe from the CfA2, 6dFGS, 2MRS and SDSS redshift
+  surveys, with tools for exploring cosmic voids.
 
   Each point is a real galaxy (about 820,000 of them) placed at its sky position and at a
   distance computed from its measured redshift. Distances come either from the Planck 2018
@@ -22,7 +23,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Galaxy Redshift Map</title>
+<title>Galaxy Redshift and Void Explorer Map</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="data/cfa2-galaxies.js"></script>
@@ -156,7 +157,7 @@
 
 <section id="controls" class="panel">
   <button id="panel-toggle" class="small">Hide</button>
-  <h1>Galaxy Redshift Map</h1>
+  <h1>Galaxy Redshift and Void Explorer Map</h1>
   <p class="subtitle">About 820,000 real galaxies around the Milky Way from four surveys: CfA2 (mostly the
     northern sky), 6dFGS (the southern sky), 2MRS (the whole sky) and SDSS (a deep northern cap),
     placed by their measured redshift.</p>
@@ -4369,7 +4370,7 @@ const CONTROL_EXPLANATIONS = {
 
 const SETTINGS_VERSION = 1;
 // To change how the page opens, paste an exported settings file's contents here (null = built-in defaults).
-const INITIAL_SETTINGS = {"page":"galaxy-map.html","version":1,"saved":"2026-12-05T20:40:37.636Z","settings":{"segmented":{"distance-model":{"attribute":"data-model","value":"lcdm"},"sample":{"attribute":"data-sample","value":"all"},"void-wall-mode":{"attribute":"data-void-walls","value":"crystal"},"clock-reference":{"attribute":"data-clock-reference","value":"cosmic"},"wall-rule":{"attribute":"data-rule","value":"flat"},"wall-catalog":{"attribute":"data-wall-catalog","value":"ours"},"wall-mode":{"attribute":"data-mode","value":"off"},"void-catalog":{"attribute":"data-catalog","value":"off"},"void-shape":{"attribute":"data-shape","value":"maximal"},"density-tier":{"attribute":"data-tier","value":"detailed"},"color-mode":{"attribute":"data-color","value":"mass"},"units":{"attribute":"data-units","value":"mpc"}},"checkboxes":{"cut-enabled":false,"cut-density":false,"void-show-maximal":false,"void-snap":false,"void-clocks":false,"void-galaxy-arrows":false,"void-arrows-relative":false,"cut-arrows":false,"cut-relative":false,"show-published-voids":true,"show-galaxies":true},"ranges":{"hubble-slider":67.66,"velocity-slider":365,"cut-offset":67,"cut-thickness":85,"void-margin":30,"clock-time":13.8,"bias-slider":1.55,"threshold-slider":-0.7,"size-slider":2},"selects":{"void-select":"published:13"},"panels":{"void-explorer":true,"foam-panel":false,"physics-notes-panel":false},"sectionCut":{"enabled":false,"normal":[0,1,0],"offset":156.215,"thickness":85},"camera":{"position":[-41.596,200.075,216.604],"target":[-134.623,154.655,100.779],"up":[0,1,0]}}};
+const INITIAL_SETTINGS = {"page":"galaxy-map.html","version":1,"saved":"2026-12-06T20:36:53.807Z","settings":{"segmented":{"distance-model":{"attribute":"data-model","value":"lcdm"},"sample":{"attribute":"data-sample","value":"all"},"void-definition":{"attribute":"data-definition","value":"contours"},"void-wall-mode":{"attribute":"data-void-walls","value":"crystal"},"clock-reference":{"attribute":"data-clock-reference","value":"local"},"wall-rule":{"attribute":"data-rule","value":"flat"},"wall-catalog":{"attribute":"data-wall-catalog","value":"ours"},"wall-mode":{"attribute":"data-mode","value":"off"},"void-catalog":{"attribute":"data-catalog","value":"off"},"void-shape":{"attribute":"data-shape","value":"maximal"},"density-tier":{"attribute":"data-tier","value":"off"},"color-mode":{"attribute":"data-color","value":"mass"},"units":{"attribute":"data-units","value":"mpc"}},"checkboxes":{"cut-enabled":false,"cut-density":false,"void-show-maximal":true,"definition-medium":true,"void-snap":false,"void-clocks":false,"void-galaxy-arrows":false,"void-arrows-relative":false,"cut-arrows":false,"cut-relative":false,"show-published-voids":false,"show-galaxies":true},"ranges":{"hubble-slider":67.66,"velocity-slider":674,"cut-offset":156,"cut-thickness":85,"void-margin":100,"definition-link":-0.95,"definition-merge":0,"clock-time":13.8,"bias-slider":1.55,"threshold-slider":-0.7,"size-slider":1},"selects":{"void-select":""},"panels":{"section-distance":false,"section-galaxies":true,"section-cut":false,"void-explorer":false,"sub-void-zoom":false,"sub-wall-rule":false,"sub-cut-walls":false,"sub-bias":false,"sub-void-spheres":false,"sub-density":false,"section-display":true,"section-settings":true,"physics-notes-panel":false},"sectionCut":{"enabled":false,"normal":[0,1,0],"offset":156.215,"thickness":85},"camera":{"position":[586.633,824.343,1220.561],"target":[0,0,0],"up":[0,1,0]}}};
 // Controls that are not settings.
 const SETTINGS_EXCLUDED_IDS = new Set(["settings-file", "panel-toggle"]);
 
