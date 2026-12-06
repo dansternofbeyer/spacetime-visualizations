@@ -83,6 +83,9 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   note, which now keeps only the numbers. Settings files save every `#controls details[id]` open state.
   Fixed: `hidden` option rows (definition sliders, snap) were still shown because `label { display: block }` overrode
   it; a global `[hidden] { display: none !important }` rule now wins.
+  "Compare all definitions ↗" opens a pop-out (`#data-popout`, `openPopout`/`closePopout`) beside the panel, with ✕,
+  Esc, Recompute and a line naming the settings used; it closes when the selection changes (owner's request
+  2026-12-06: the table had overflowed the side panel and couldn't be closed).
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.

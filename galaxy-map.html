@@ -122,6 +122,17 @@
   .foam-table th, .foam-table td { padding: 2px 3px; text-align: right; border-bottom: 1px solid var(--panel-border); }
   .foam-table th:first-child, .foam-table td:first-child { text-align: left; }
   .foam-table td.table-note { text-align: left; color: var(--muted, #9aa6c0); font-size: 11px; padding-top: 4px; }
+  /* Pop-out for wide data (tables that don't fit the side panel); see the control-panels skill. */
+  #data-popout { top: 12px; left: 324px; width: min(720px, calc(100% - 336px)); max-height: calc(100% - 70px);
+    overflow-y: auto; overflow-x: hidden; z-index: 6; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+  .popout-header { display: flex; align-items: center; gap: 8px; }
+  .popout-header h2 { flex: 1; margin: 0; font-size: 13px; color: var(--text); text-transform: none; letter-spacing: normal; }
+  .popout-close { padding: 3px 8px; }
+  .popout-body { overflow-x: auto; }   /* on narrow screens only the table scrolls sideways */
+  .data-table { font-size: 12.5px; }
+  .data-table th { vertical-align: bottom; font-weight: 600; color: var(--muted); }
+  .data-table td, .data-table th { padding: 4px 6px; }
+  .data-table tbody tr:hover td { background: rgba(138, 180, 255, 0.07); }
   .foam-chart { width: 100%; height: 130px; display: block; margin: 4px 0 8px; }
   .experimental { color: var(--warning); font-size: 11.5px; }
   .selftest-panel { position: fixed; bottom: 30px; right: 12px; max-width: min(720px, calc(100% - 24px)); max-height: 40%;
@@ -135,6 +146,7 @@
     .tip:hover::after, .tip:focus::after { font-size: 12.5px; }
     #panel-toggle { display: inline-block; float: right; }
     #readout { top: 8px; left: 8px; right: 8px; width: auto; font-size: 12.5px; }
+    #data-popout { top: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100% - 120px); }
   }
 </style>
 </head>
@@ -234,8 +246,7 @@
         of the region's spread above the shallower floor
         <input type="range" id="definition-merge" min="0" max="30" step="1" value="0"></label>
       <label id="definition-medium-row"><input type="checkbox" id="definition-medium" checked> Galaxies slow the bubbles (speed ∝ 1/(2 + δ))</label>
-      <div class="row"><button class="small" id="definition-compare">Compare all definitions for this void</button></div>
-      <table class="foam-table" id="definition-table"></table>
+      <div class="row"><button class="small" id="definition-compare">Compare all definitions for this void ↗</button></div>
       <p class="note" style="margin-bottom:2px">Bubble walls around it:</p>
       <div class="segmented row" id="void-wall-mode">
         <button data-void-walls="off">Off</button>
@@ -537,6 +548,17 @@
         Science 246, 897. Cosmology: Planck 2018 VI, arXiv:1807.06209. SH0ES: Riess et al. (2022), ApJL 934, L7.</p>
     </div>
   </details>
+</section>
+
+<section id="data-popout" class="panel" role="dialog" aria-labelledby="data-popout-title" hidden>
+  <header class="popout-header">
+    <h2 id="data-popout-title"></h2>
+    <button class="small" id="data-popout-refresh" title="Work it out again with the current settings">Recompute</button>
+    <button class="small popout-close" id="data-popout-close" aria-label="Close" title="Close (Esc)">✕</button>
+  </header>
+  <p class="note" id="data-popout-context"></p>
+  <div class="popout-body"><table class="foam-table data-table" id="definition-table"></table></div>
+  <p class="note" id="data-popout-footnote"></p>
 </section>
 
 <section id="readout" class="panel">
@@ -3545,6 +3567,7 @@ function selectVoid(value) {
     if (viewState.maximumVelocity < farSideVelocity) setMaximumVelocity(Math.ceil(farSideVelocity / 1000) * 1000);
   }
   const active = voidSelection.active;
+  closePopout();       // any open comparison was about the previous selection
   document.getElementById("cut-unavailable-note").hidden = !active;
   document.getElementById("void-view-controls").classList.toggle("unavailable", !active);
   document.getElementById("void-leave").disabled = !active;
@@ -3981,9 +4004,24 @@ function buildDefinitionView(definition) {
 }
 
 /** Builds every cell-making definition for the selected void and lists how each one's cell compares. */
+// ----- Pop-out panel for wide data -----
+
+/** Shows the pop-out beside the controls with a title, a line saying which settings the data used, and a refresh action. */
+function openPopout(title, context, refresh) {
+  document.getElementById("data-popout-title").textContent = title;
+  document.getElementById("data-popout-context").textContent = context;
+  document.getElementById("data-popout").hidden = false;
+  popoutRefresh = refresh;
+}
+let popoutRefresh = null;
+function closePopout() {
+  document.getElementById("data-popout").hidden = true;
+  popoutRefresh = null;
+}
+
 function compareDefinitions() {
   const table = document.getElementById("definition-table");
-  if (!voidSelection.active || viewState.distanceModel !== "lcdm") { table.innerHTML = ""; return; }
+  if (!voidSelection.active || viewState.distanceModel !== "lcdm") { closePopout(); return; }
   const toHInverse = viewState.hubbleConstant / 100;
   const percent = (value) => (value === null ? "–" : `${Math.round(value * 100)}%`);
   const rows = [];
@@ -3998,11 +4036,15 @@ function compareDefinitions() {
       + `<td>${(cell.effectiveRadius * toHInverse).toFixed(1)}${cell.reachesEdge ? "*" : ""}</td><td>${cell.neighbours}</td>`
       + `<td>${percent(cell.lowDensityHeld)}</td><td>${percent(cell.lowDensityOverlap)}</td><td>${percent(cell.sphereOverlap)}</td><td>${Math.round(performance.now() - started)}</td></tr>`);
   }
+  openPopout(`Void definitions compared: ${voidSelectionTitle()}`,
+    `Region: maximal sphere + ${formatDistance(voidSelection.marginMpc)}; wall rule ${cutState.wallRule}; clock reference ${voidSelection.clockReference}; `
+    + `bias b = ${cutState.bias.toFixed(2)}; ridge joining δ < ${voidSelection.ridgeLink.toFixed(2)}; hill merging ${voidSelection.mergePercent}%; `
+    + `galaxies slow bubbles: ${voidSelection.pressureMedium ? "yes" : "no"}. Change any of these, then Recompute.`, compareDefinitions);
   table.innerHTML = `<tr><th>Definition</th><th>R<sub>eff</sub> (h⁻¹ Mpc)</th><th>Neighbours</th><th>Holds δ&lt;${densityState.threshold.toFixed(2)}</th><th>Overlap δ&lt;${densityState.threshold.toFixed(2)}</th>`
-    + `<th>Overlap Kirshner</th><th>ms</th></tr>${rows.join("")}`
-    + `<tr><td colspan="7" class="table-note">"Holds" = share of the low-density region inside the cell; overlap = shared volume ÷ combined volume (1 only for a perfect match). Both inside the region only. The δ &lt; ${densityState.threshold.toFixed(2)} `
+    + `<th>Overlap Kirshner</th><th>ms</th></tr>${rows.join("")}`;
+  document.getElementById("data-popout-footnote").innerHTML = `"Holds" = share of the low-density region inside the cell; overlap = shared volume ÷ combined volume (1 only for a perfect match). Both inside the region only. The δ &lt; ${densityState.threshold.toFixed(2)} `
     + `region touching the void's maximal sphere has R<sub>eff</sub> ${lowRadius ? (lowRadius * toHInverse).toFixed(1) : "–"} h⁻¹ Mpc; the published Boötes sphere has 31 h⁻¹ Mpc. `
-    + `* = the cell reaches the region's edge, so it is cut off there (widen the margin to see more of it).</td></tr>`;
+    + `* = the cell reaches the region's edge, so it is cut off there (widen the margin to see more of it).`;
 }
 
 function describeDefinition(stats) {
@@ -4538,7 +4580,16 @@ document.getElementById("definition-medium").addEventListener("change", (event) 
 document.getElementById("definition-compare").addEventListener("click", (event) => {
   event.target.textContent = "Working…";
   // Let the button repaint before the (few-second) comparison runs.
-  setTimeout(() => { compareDefinitions(); event.target.textContent = "Compare all definitions for this void"; }, 30);
+  setTimeout(() => { compareDefinitions(); event.target.textContent = "Compare all definitions for this void ↗"; }, 30);
+});
+document.getElementById("data-popout-close").addEventListener("click", closePopout);
+document.getElementById("data-popout-refresh").addEventListener("click", (event) => {
+  if (!popoutRefresh) return;
+  event.target.textContent = "Working…";
+  setTimeout(() => { popoutRefresh(); event.target.textContent = "Recompute"; }, 30);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !document.getElementById("data-popout").hidden) closePopout();
 });
 showDefinitionOptions();
 document.getElementById("void-clocks").addEventListener("change", (event) => { voidSelection.showClocks = event.target.checked; rebuildSelectionView(); });
