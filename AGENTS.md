@@ -375,6 +375,18 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 - Not carried over from the one-star page (possible next steps): measuring sticks, radar distances, sky/apparent-size
   readouts, grid anchors, the Flamm line, black holes, light off the axis. Possible extra: exact Flamm-style surfaces of
   revolution for slices across the line (they show the strut as a region near the line that can't be embedded).
+- Control panel (2026-12-06, owner's request) follows the shared `control-panels` skill: tinted collapsible sections
+  `section-stars` "The two stars", `section-beam` "Light beam", `section-playback` "Speed of light (playback)",
+  `section-space` "How space is drawn", `section-frame` "Reference frame", `section-clocks` "Clocks" (all open),
+  `section-settings` "Settings" and `section-notes` "Physics notes" (closed), each with a "?" tooltip; Expand all /
+  Collapse all. "How … works" panels (`CONTROL_EXPLANATIONS`) under `view-mode`, `grid-style`, the three anchor groups
+  (`added-anchor-mode`, `flamm-anchor-mode`, `anchor-mode`) and `frame-mode`, worded from the Physics notes and the
+  decisions above; an explanation takes its group's `*-only` class, so it shows only when the group does. The O presets
+  have no explanation (they are positions, not methods) and no saved state (no button stays active). On phones only
+  `section-stars` starts open (and the panel starts hidden, as before). Settings: Export settings (.txt) / Load settings…
+  save every control, every section's open state and the camera; `INITIAL_SETTINGS` (null) sets the starting view;
+  `SETTINGS_APPLY_FIRST = ["mass1-slider", "mass2-slider", "gap-slider"]` because the stars set O's slider range.
+  The camera is restored last, since switching the view resets it. Panels sit above the 3D label layer (z-index 2).
 
 ## Decisions made: Milky Way and Andromeda page
 
