@@ -40,7 +40,7 @@
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
   #scene { position: fixed; inset: 0; }
   .panel { position: fixed; background: var(--panel); border: 1px solid var(--panel-border);
-    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); z-index: 2; }  /* above the 3D labels */
   #controls { top: 12px; left: 12px; width: 320px; max-height: calc(100% - 70px); overflow-y: auto; }
   #readout { top: 12px; right: 12px; width: 340px; max-height: calc(100% - 70px); overflow-y: auto; }
   h1 { font-size: 16px; margin: 0 0 4px; }
@@ -70,8 +70,33 @@
     vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.3); }
   .key { display: inline-block; width: 14px; height: 3px; vertical-align: 3px; margin-right: 4px; }
   #verdict { font-size: 13px; margin: 4px 0 2px; }
-  details { margin-top: 10px; }
-  summary { cursor: pointer; color: var(--accent); }
+  [hidden] { display: none !important; }   /* so display rules (label { display: block }) can't override it */
+  summary { cursor: pointer; }
+  /* ----- Control sections (collapsible, tinted, with tooltips; see the control-panels skill) ----- */
+  details.section { --hue: 220; margin: 8px 0; padding: 2px 8px 6px; border-radius: 8px;
+    background: hsla(var(--hue), 60%, 60%, 0.07); border: 1px solid hsla(var(--hue), 55%, 65%, 0.22); }
+  details.section > summary { position: relative; list-style: none; display: flex;
+    align-items: center; gap: 6px; padding: 5px 0; color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.06em; font-weight: 600; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: "▸"; color: hsl(var(--hue, 220), 60%, 72%);
+    transition: transform 0.15s; display: inline-block; }
+  details.section[open] > summary::before { transform: rotate(90deg); }
+  details.section > summary:hover { color: var(--text); }
+  .summary-title { flex: 1; }
+  .tip { flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--panel-border);
+    font-size: 11px; line-height: 15px; text-align: center; color: var(--muted); cursor: help; text-transform: none; }
+  .tip:hover, .tip:focus { color: var(--text); border-color: var(--accent); outline: none; }
+  .tip:hover::after, .tip:focus::after { content: attr(data-tip); position: absolute; left: 0; right: 0; top: 100%;
+    z-index: 4; padding: 6px 8px; border-radius: 6px; background: #0b1020; border: 1px solid var(--accent);
+    color: var(--text); font-size: 12px; font-weight: 400; line-height: 1.4; letter-spacing: normal; text-align: left;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+  details.explain { margin: 6px 0 4px; padding: 0 8px; border-radius: 6px; background: rgba(138, 180, 255, 0.06);
+    border: 1px solid rgba(138, 180, 255, 0.18); font-size: 12px; }
+  details.explain > summary { padding: 4px 0; color: var(--accent); font-size: 12px; }
+  details.explain > div { padding: 0 0 6px; color: var(--text); line-height: 1.45; }
+  details.explain p { margin: 4px 0; }
+  .section-tools { margin: 4px 0 2px; }
   #physics-notes { font-size: 12.5px; }
   #physics-notes p { margin: 6px 0; }
   .tex { overflow-x: auto; overflow-y: hidden; }
@@ -91,6 +116,7 @@
     .footer-extra { display: none; }
     #controls.collapsed > :not(#panel-toggle):not(h1) { display: none; }
     #panel-toggle { display: inline-block; float: right; }
+    .tip:hover::after, .tip:focus::after { font-size: 12.5px; }
     #readout { top: 8px; left: 8px; right: 8px; width: auto; font-size: 12.5px; max-height: 32%; }
   }
 </style>
@@ -104,7 +130,13 @@
   <p class="subtitle">A ball of heavy gas is flying apart. A flash of light leaves its centre as the clock starts. Does the
     light arrive redshifted far away, and why? The numbers on the right are exact general relativity.</p>
 
-  <h2>The gas</h2>
+  <div class="row section-tools">
+    <button class="small" id="sections-expand">Expand all</button>
+    <button class="small" id="sections-collapse">Collapse all</button>
+  </div>
+
+  <details class="section" id="section-gas" style="--hue: 30" open>
+    <summary data-tip="Set the ball's mass, its size when the light leaves, and how fast its edge is moving.">The gas</summary>
   <label>Mass <span class="value" id="mass-value"></span>
     <input type="range" id="mass-slider" min="0" max="1000" step="1"></label>
   <label>Radius when the light leaves <span class="value" id="radius-value"></span>
@@ -118,8 +150,10 @@
     <button data-fraction="2">2 × escape</button>
   </div>
   <p class="note" id="gas-note"></p>
+  </details>
 
-  <h2>The light</h2>
+  <details class="section" id="section-light" style="--hue: 130" open>
+    <summary data-tip="Set the colour of the flash, replay it, and change how fast the animation runs.">The light</summary>
   <label>Wavelength emitted at the centre <span class="value" id="wavelength-value"></span>
     <input type="range" id="wavelength-slider" min="380" max="700" step="1"></label>
   <div class="row">
@@ -128,14 +162,18 @@
   </div>
   <label>Playback: milliseconds of far-away time per second <span class="value" id="playback-value"></span>
     <input type="range" id="playback-slider" min="0" max="1000" step="1"></label>
+  <p class="note">Playback speed is for display only: the light's real speed never changes.</p>
+  </details>
 
-  <h2>Show</h2>
+  <details class="section" id="section-show" style="--hue: 210" open>
+    <summary data-tip="Turn parts of the 3D picture on or off.">What's drawn</summary>
   <label class="check"><input type="checkbox" id="box-checkbox" checked> The box around the starting gas</label>
   <label class="check"><input type="checkbox" id="flash-checkbox" checked> The whole flash (a sphere of light)</label>
   <label class="check"><input type="checkbox" id="wave-checkbox" checked> The light as a wave along one ray</label>
+  </details>
 
-  <details>
-    <summary>Physics notes</summary>
+  <details class="section" id="section-notes" style="--hue: 285">
+    <summary data-tip="The equations, assumptions, drawing choices and sources behind every number on the page.">Physics notes</summary>
     <div id="physics-notes">
       <p><b>Model.</b> A uniform ball of pressure-free gas ("dust"), mass M, with nothing outside it. This is Oppenheimer and
         Snyder's (1939) collapsing ball run forwards in time as an expansion; it is an exact solution of Einstein's equations.
@@ -977,6 +1015,7 @@ function updateControlLabels() {
   document.getElementById("gas-note").innerHTML = notes.join(" ");
   document.querySelectorAll("#speed-presets button").forEach((button) =>
     button.classList.toggle("active", Math.abs(Number(button.dataset.fraction) - viewState.escapeFraction) < 1e-9));
+  refreshExplanations();
 }
 
 function restartFlash() {
@@ -1042,6 +1081,89 @@ document.getElementById("panel-toggle").addEventListener("click", (event) => {
   controlsPanel.classList.toggle("collapsed");
   event.target.textContent = controlsPanel.classList.contains("collapsed") ? "Show" : "Hide";
 });
+
+// ===== Control sections: tooltips, "How it works" panels, expand/collapse (see the control-panels skill) =====
+
+/**
+ * Gives every section title in the panel a "?" that shows its data-tip on hover, keyboard focus or tap, and
+ * wires the Expand all / Collapse all buttons. Clicking the "?" must not open or close the section.
+ */
+function setUpControlSections(panel) {
+  for (const summary of panel.querySelectorAll("details.section > summary[data-tip]")) {
+    const title = document.createElement("span");
+    title.className = "summary-title";
+    title.append(...summary.childNodes);
+    const tip = document.createElement("span");
+    tip.className = "tip";
+    tip.tabIndex = 0;
+    tip.textContent = "?";
+    tip.dataset.tip = summary.dataset.tip;
+    tip.setAttribute("role", "note");
+    tip.setAttribute("aria-label", summary.dataset.tip);
+    tip.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); tip.focus(); });
+    summary.append(title, tip);
+  }
+  const sections = () => panel.querySelectorAll("details.section");
+  document.getElementById("sections-expand").addEventListener("click", () => sections().forEach((section) => { section.open = true; }));
+  document.getElementById("sections-collapse").addEventListener("click", () => sections().forEach((section) => { section.open = false; }));
+}
+
+// Called whenever a group's active button may have changed without a click on the group (e.g. a slider moved).
+const explanationRefreshers = [];
+const refreshExplanations = () => explanationRefreshers.forEach((refresh) => refresh());
+
+/**
+ * Below each segmented button group listed in explanations, adds a collapsed "How <choice> works" panel whose
+ * text follows the selected button. explanations: { groupId: { optionValue: "HTML text", … }, … }.
+ */
+function setUpExplanations(explanations) {
+  for (const [groupId, texts] of Object.entries(explanations)) {
+    const group = document.getElementById(groupId);
+    if (!group) continue;
+    const panel = document.createElement("details");
+    panel.className = "explain";
+    const summary = document.createElement("summary");
+    const body = document.createElement("div");
+    panel.append(summary, body);
+    group.after(panel);
+    const show = () => {
+      const active = group.querySelector("button.active");
+      const attribute = active && [...active.attributes].find((item) => item.name.startsWith("data-"));
+      const text = attribute && texts[attribute.value];
+      panel.hidden = !text;
+      if (!text) return;
+      summary.textContent = `How “${active.textContent.trim()}” works`;
+      body.innerHTML = text;
+    };
+    // Runs after the group's own click handler has moved the "active" class.
+    group.addEventListener("click", () => setTimeout(show));
+    explanationRefreshers.push(show);
+    show();
+  }
+}
+
+// What each edge-speed preset means for the gas and the light, shown in its "How … works" panel.
+// Keep these in step with the physics core and the Physics notes: change a method, change its text.
+const CONTROL_EXPLANATIONS = {
+  "speed-presets": {
+    0: `<p>The edge is momentarily still, as at the top of a throw. Dust has no pressure to hold it up, so the gas starts
+      falling inward at once: Oppenheimer and Snyder's collapse. Inside, it is a small closed universe (K &gt; 0) at its
+      largest size.</p>
+      <p>The light climbs out of a well that deepens while it climbs, so it arrives a little <i>more</i> redshifted than
+      from the same ball held still. A compact enough ball becomes a black hole before the light gets out.</p>`,
+    0.5: `<p>Slower than escape speed, so the edge's energy per unit mass is ε &lt; 1. The gas rises to
+      R<sub>max</sub> = r<sub>s</sub>/(1 − ε²), stops, and falls back into a black hole. Inside, it is a closed universe
+      (K &gt; 0) on the way up.</p>
+      <p>The well is getting shallower while the light climbs, so the light arrives less redshifted than from a still ball.</p>`,
+    1: `<p>Exactly escape speed, √(r<sub>s</sub>/R₀) × c, measured by an observer standing still at the edge: ε = 1. The gas
+      slows down but never stops. Inside, it is a flat Einstein–de Sitter universe (K = 0), with a ∝ τ<sup>2/3</sup>.</p>
+      <p>The light leaves the gas when a = (1 + ½√(r<sub>s</sub>/R₀))², the page's check on the integration.</p>`,
+    2: `<p>Faster than escape speed (ε &gt; 1): the gas expands forever and keeps a speed even far away. Inside, it is an
+      open universe (K &lt; 0).</p>
+      <p>The faster the gas spreads, the shallower the well when the light leaves, and the less redshift arrives far away.
+      With gravity off it would be exactly zero. The edge speed is capped at 0.95 c.</p>`,
+  },
+};
 
 // ===== Equations (KaTeX) =====
 
@@ -1112,6 +1234,12 @@ radiusSlider.value = viewState.initialRadiusKm;
 speedSlider.value = viewState.escapeFraction * ESCAPE_FRACTION_SLIDER_SCALE;
 wavelengthSlider.value = viewState.emittedWavelengthNm;
 playbackSlider.value = logSliderPosition(viewState.playbackMsPerSecond, 0.02, 4);
+setUpControlSections(controlsPanel);
+setUpExplanations(CONTROL_EXPLANATIONS);
+// On phones only the first section starts open, so the panel doesn't fill the screen.
+if (window.matchMedia("(max-width: 760px)").matches) {
+  document.querySelectorAll("#controls details.section:not(#section-gas)").forEach((section) => { section.open = false; });
+}
 rebuildAndReframe();
 resize();
 if (new URLSearchParams(location.search).has("selftest")) showSelfTestPanel();
