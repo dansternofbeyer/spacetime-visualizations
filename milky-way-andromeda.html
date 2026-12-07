@@ -37,7 +37,7 @@
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
   #scene { position: fixed; inset: 0; }
   .panel { position: fixed; background: var(--panel); border: 1px solid var(--panel-border);
-    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); z-index: 2; }  /* above the 3D labels */
   #controls { top: 12px; left: 12px; width: 320px; max-height: calc(100% - 70px); overflow-y: auto; }
   #readout { top: 12px; right: 12px; width: 330px; max-height: calc(100% - 70px); overflow-y: auto; }
   h1 { font-size: 16px; margin: 0 0 4px; }
@@ -64,8 +64,33 @@
   #path-plot { width: 100%; height: 150px; display: block; margin-top: 4px; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px;
     vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.3); }
-  details { margin-top: 10px; }
-  summary { cursor: pointer; color: var(--accent); }
+  [hidden] { display: none !important; }   /* so display rules (label { display: block }) can't override it */
+  summary { cursor: pointer; }
+  /* ----- Control sections (collapsible, tinted, with tooltips; see the control-panels skill) ----- */
+  details.section { --hue: 220; margin: 8px 0; padding: 2px 8px 6px; border-radius: 8px;
+    background: hsla(var(--hue), 60%, 60%, 0.07); border: 1px solid hsla(var(--hue), 55%, 65%, 0.22); }
+  details.section > summary { position: relative; list-style: none; display: flex;
+    align-items: center; gap: 6px; padding: 5px 0; color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.06em; font-weight: 600; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: "▸"; color: hsl(var(--hue, 220), 60%, 72%);
+    transition: transform 0.15s; display: inline-block; }
+  details.section[open] > summary::before { transform: rotate(90deg); }
+  details.section > summary:hover { color: var(--text); }
+  .summary-title { flex: 1; }
+  .tip { flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--panel-border);
+    font-size: 11px; line-height: 15px; text-align: center; color: var(--muted); cursor: help; text-transform: none; }
+  .tip:hover, .tip:focus { color: var(--text); border-color: var(--accent); outline: none; }
+  .tip:hover::after, .tip:focus::after { content: attr(data-tip); position: absolute; left: 0; right: 0; top: 100%;
+    z-index: 4; padding: 6px 8px; border-radius: 6px; background: #0b1020; border: 1px solid var(--accent);
+    color: var(--text); font-size: 12px; font-weight: 400; line-height: 1.4; letter-spacing: normal; text-align: left;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+  details.explain { margin: 6px 0 4px; padding: 0 8px; border-radius: 6px; background: rgba(138, 180, 255, 0.06);
+    border: 1px solid rgba(138, 180, 255, 0.18); font-size: 12px; }
+  details.explain > summary { padding: 4px 0; color: var(--accent); font-size: 12px; }
+  details.explain > div { padding: 0 0 6px; color: var(--text); line-height: 1.45; }
+  details.explain p { margin: 4px 0; }
+  .section-tools { margin: 4px 0 2px; }
   #physics-notes { font-size: 12.5px; }
   #physics-notes p { margin: 6px 0; }
   .tex { overflow-x: auto; overflow-y: hidden; }
@@ -85,6 +110,7 @@
     .footer-extra { display: none; }
     #controls.collapsed > :not(#panel-toggle):not(h1) { display: none; }
     #panel-toggle { display: inline-block; float: right; }
+    .tip:hover::after, .tip:focus::after { font-size: 12.5px; }
     #readout { top: 8px; left: 8px; right: 8px; width: auto; font-size: 12.5px; max-height: 32%; }
   }
 </style>
@@ -99,7 +125,13 @@
     so its effects simply add, galaxy by galaxy. They are also tiny (parts per million), so the picture exaggerates them by
     the factor below; the numbers on the right are true.</p>
 
-  <h2>The two galaxies</h2>
+  <div class="row section-tools">
+    <button class="small" id="sections-expand">Expand all</button>
+    <button class="small" id="sections-collapse">Collapse all</button>
+  </div>
+
+  <details class="section" id="section-galaxies" style="--hue: 20" open>
+    <summary data-tip="Choose each galaxy's mass model and the distance between their centres.">The two galaxies</summary>
   <p class="note" style="margin-bottom:2px">Milky Way mass model (Patel et al. 2017)</p>
   <div class="segmented row" id="mw-model">
     <button data-model="MWa">1.0 × 10¹² M☉</button>
@@ -113,8 +145,10 @@
   <label>Distance between their centres <span class="value" id="separation-value"></span>
     <input type="range" id="separation-slider" min="150" max="1500" step="1"></label>
   <p class="note">Measured: 761 ± 11 kpc (Li et al. 2021). Each galaxy: a dark-matter halo, a disc and a bulge.</p>
+  </details>
 
-  <h2>Light beam (along the line between them)</h2>
+  <details class="section" id="section-beam" style="--hue: 60" open>
+    <summary data-tip="Place the emitter A and the receiver B on the line, pick the colour, and set the playback speed.">Light beam (along the line between them)</summary>
   <label>A, where light is emitted <span class="value" id="emitter-value"></span>
     <input type="range" id="emitter-slider" min="0" max="1000" step="1"></label>
   <label>B, where light is received <span class="value" id="receiver-value"></span>
@@ -129,8 +163,10 @@
   </div>
   <label>Playback: million years of far-away time per second <span class="value" id="speed-value"></span>
     <input type="range" id="speed-slider" min="0" max="1000" step="1"></label>
+  </details>
 
-  <h2>How space is drawn</h2>
+  <details class="section" id="section-space" style="--hue: 160" open>
+    <summary data-tip="Choose how space is drawn (warped grid or clock-rate landscape), the grid's anchor and the exaggeration.">How space is drawn</summary>
   <div class="segmented row" id="view-mode">
     <button data-view="grid" class="active">Warped grid</button>
     <button data-view="landscape">Clock-rate landscape</button>
@@ -153,8 +189,10 @@
   <div class="legend-labels"><span>≤ 10⁻⁷</span><span>2.5×10⁻⁷</span><span>6×10⁻⁷</span><span>1.6×10⁻⁶</span><span>4×10⁻⁶</span><span>10⁻⁵</span></div>
   <p class="note">Colour: how deep the spot sits in the galaxies' gravity, |Φ|/c² (equal to the redshift of light from there
     to far away). Faint where gravity is weakest. A visual choice.</p>
+  </details>
 
-  <h2>Reference frame</h2>
+  <details class="section" id="section-frame" style="--hue: 210" open>
+    <summary data-tip="Choose whose clock the page compares against: far away, a hovering observer O, or the camera.">Reference frame</summary>
   <div class="segmented row" id="frame-mode">
     <button data-frame="infinity" class="active">Far away (∞)</button>
     <button data-frame="observer">Observer O</button>
@@ -174,13 +212,27 @@
       <input type="range" id="observer-rho-slider" min="0" max="600" step="1"></label>
   </div>
   <p class="note" id="frame-note"></p>
+  </details>
 
-  <h2>Clocks</h2>
+  <details class="section" id="section-clocks" style="--hue: 330" open>
+    <summary data-tip="Show or hide the proper-time clocks.">Clocks</summary>
   <label class="check"><input type="checkbox" id="clocks-checkbox" checked> Show clocks</label>
   <p class="note" id="clock-note"></p>
+  </details>
 
-  <details>
-    <summary>Physics notes</summary>
+  <details class="section" id="section-settings" style="--hue: 130">
+    <summary data-tip="Save the whole page state to a small text file, or load one.">Settings</summary>
+  <div class="row">
+    <button class="small" id="settings-export">Export settings (.txt)</button>
+    <button class="small" id="settings-load">Load settings…</button>
+    <input type="file" id="settings-file" accept=".txt,.json,text/plain,application/json" hidden>
+  </div>
+  <p class="note" id="settings-note">Saves every control, which sections are open and the camera view to a small text
+    file. Load it back here, or drop it into a chat to have it made the page's starting state.</p>
+  </details>
+
+  <details class="section" id="section-notes" style="--hue: 285">
+    <summary data-tip="The equations, assumptions, drawing choices and sources behind every number on the page.">Physics notes</summary>
     <div id="physics-notes">
       <p><b>Why this works.</b> The Milky Way's gravity makes clocks run slow by only about one part in a million
         (Φ/c² ≈ −10⁻⁶). At that strength the weak-field metric is accurate to about one part in 10¹²
@@ -1487,6 +1539,238 @@ function drawLegend() {
   document.getElementById("legend-bar").style.background = `linear-gradient(to right, ${stops.join(", ")})`;
 }
 
+// ===== Control sections: tooltips, "How it works" panels, expand/collapse (see the control-panels skill) =====
+
+/**
+ * Gives every section title in the panel a "?" that shows its data-tip on hover, keyboard focus or tap, and
+ * wires the Expand all / Collapse all buttons. Clicking the "?" must not open or close the section.
+ */
+function setUpControlSections(panel) {
+  for (const summary of panel.querySelectorAll("details.section > summary[data-tip]")) {
+    const title = document.createElement("span");
+    title.className = "summary-title";
+    title.append(...summary.childNodes);
+    const tip = document.createElement("span");
+    tip.className = "tip";
+    tip.tabIndex = 0;
+    tip.textContent = "?";
+    tip.dataset.tip = summary.dataset.tip;
+    tip.setAttribute("role", "note");
+    tip.setAttribute("aria-label", summary.dataset.tip);
+    tip.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); tip.focus(); });
+    summary.append(title, tip);
+  }
+  const sections = () => panel.querySelectorAll("details.section");
+  document.getElementById("sections-expand").addEventListener("click", () => sections().forEach((section) => { section.open = true; }));
+  document.getElementById("sections-collapse").addEventListener("click", () => sections().forEach((section) => { section.open = false; }));
+}
+
+// Called whenever a group's active button may have changed without a click on the group (e.g. a slider moved).
+const explanationRefreshers = [];
+const refreshExplanations = () => explanationRefreshers.forEach((refresh) => refresh());
+
+/**
+ * Below each segmented button group listed in explanations, adds a collapsed "How <choice> works" panel whose
+ * text follows the selected button. explanations: { groupId: { optionValue: "HTML text", … }, … }.
+ */
+function setUpExplanations(explanations) {
+  for (const [groupId, texts] of Object.entries(explanations)) {
+    const group = document.getElementById(groupId);
+    if (!group) continue;
+    const panel = document.createElement("details");
+    panel.className = "explain";
+    const summary = document.createElement("summary");
+    const body = document.createElement("div");
+    panel.append(summary, body);
+    group.after(panel);
+    // An explanation under a grid-only group is shown and hidden with it.
+    if (group.classList.contains("grid-only")) panel.classList.add("grid-only");
+    const show = () => {
+      const active = group.querySelector("button.active");
+      const attribute = active && [...active.attributes].find((item) => item.name.startsWith("data-"));
+      const text = attribute && texts[attribute.value];
+      panel.hidden = !text;
+      if (!text) return;
+      summary.textContent = `How “${active.textContent.trim()}” works`;
+      body.innerHTML = text;
+    };
+    // Runs after the group's own click handler has moved the "active" class.
+    group.addEventListener("click", () => setTimeout(show));
+    explanationRefreshers.push(show);
+    show();
+  }
+}
+
+
+// How each view, grid anchor and reference frame is calculated, shown in its "How … works" panel.
+// Taken from the Physics notes and AGENTS.md: keep them in step (change a method, change its text).
+const CONTROL_EXPLANATIONS = {
+  "view-mode": {
+    grid: `<p>As on the one-star page, each galaxy on its own stretches space along the lines straight out from it: in its own
+      (areal) radius r, ruler distance grows by dℓ = (1 + G m(r)/(r c²)) dr, with m(r) the galaxy's spherically averaged mass
+      inside r. Each grid point is moved along each galaxy's radial line so that its ruler distance from the anchor equals its
+      flat-grid distance.</p>
+      <p>In this weak gravity the two galaxies' moves simply add (to about one part in 10¹²). The real moves are fractions of a
+      parsec, so they are drawn multiplied by the exaggeration factor.</p>`,
+    landscape: `<p>A graph, not a picture of space: the plane of the line, sunk by 20 kpc × the exaggeration ÷ 10⁵ per part per
+      million of |Φ|/c², where Φ = Φ<sub>MW</sub> + Φ<sub>M31</sub> is the Newtonian potential.</p>
+      <p>The depth shows how slowly a static clock runs, dτ/dt ≈ 1 + Φ/c², which is what makes the gravitational redshift.
+      The top of the ridge between the wells is the balance point, where light is reddest.</p>`,
+  },
+  "anchor-mode": {
+    far: `<p>Each galaxy's stretch is measured from 2 Mpc out, so the grid matches flat space far away and the lines are pulled
+      toward the galaxies.</p>`,
+    centres: `<p>Each galaxy's stretch is measured from its own centre, so the grid matches flat space at the centres and the
+      extra ruler length builds up outward.</p>`,
+    observer: `<p>Each galaxy's stretch is measured from O's distance from that galaxy's centre, so the grid sits near its
+      flat-space positions around O (set O under Reference frame; in the far-away frame O is at its slider position).</p>`,
+    camera: `<p>Each galaxy's stretch is measured from the camera's distance from that galaxy's centre. The grid follows the
+      camera as you move.</p>`,
+  },
+  "frame-mode": {
+    infinity: `<p>Clocks and shifts are compared with a static clock far from both galaxies. A static clock runs at
+      dτ/dt = e<sup>Φ/c²</sup> ≈ 1 + Φ/c² compared with it, about one part in a million slow inside the Milky Way.</p>
+      <p>Every frame here belongs to a <i>static</i> observer; they share the same slices of space, so lengths and drawings
+      don't change between frames.</p>`,
+    observer: `<p>Clocks and shifts are compared with a static observer O, placed with the presets or the sliders below. A clock
+      elsewhere runs at e<sup>(Φ−Φ<sub>O</sub>)/c²</sup> compared with O's: slower deeper in the galaxies' gravity (warm rims),
+      faster higher up (cool rims). Light between static observers shifts by 1 + z = e<sup>(Φ<sub>B</sub>−Φ<sub>A</sub>)/c²</sup>,
+      whatever its path.</p>`,
+    camera: `<p>The same as observer O, but O hovers wherever the camera is and moves with it. The observer is static, not
+      moving with either galaxy.</p>`,
+  },
+};
+
+// ===== Settings: export, load, and the page's starting state (see the control-panels skill) =====
+
+const SETTINGS_VERSION = 1;
+// To change how the page opens, paste an exported settings file's contents here (null = built-in defaults).
+const INITIAL_SETTINGS = null;
+// Controls that are not settings.
+const SETTINGS_EXCLUDED_IDS = new Set(["settings-file", "panel-toggle"]);
+// Controls that limit or reset others, applied before the rest (e.g. a radius that caps the mass).
+const SETTINGS_APPLY_FIRST = ["separation-slider"];
+
+/** Everything needed to recreate the current view: every control, every section's open state, plus extras. */
+function collectSettings(extras = {}) {
+  const segmented = {}, checkboxes = {}, ranges = {}, selects = {};
+  for (const group of document.querySelectorAll("#controls .segmented[id]")) {
+    const active = group.querySelector("button.active");
+    const attribute = active && [...active.attributes].find((item) => item.name.startsWith("data-"));
+    if (attribute) segmented[group.id] = { attribute: attribute.name, value: attribute.value };
+  }
+  for (const input of document.querySelectorAll("#controls input[id]")) {
+    if (SETTINGS_EXCLUDED_IDS.has(input.id)) continue;
+    if (input.type === "checkbox") checkboxes[input.id] = input.checked;
+    if (input.type === "range") ranges[input.id] = Number(input.value);
+  }
+  for (const select of document.querySelectorAll("#controls select[id]")) selects[select.id] = select.value;
+  // Every named section's open/closed state (explanation panels have no id and aren't saved).
+  const panels = Object.fromEntries([...document.querySelectorAll("#controls details[id]")].map((panel) => [panel.id, panel.open]));
+  return {
+    page: location.pathname.split("/").pop() || "index.html",
+    version: SETTINGS_VERSION,
+    saved: new Date().toISOString(),
+    settings: { segmented, checkboxes, ranges, selects, panels, ...extras },
+  };
+}
+
+function exportSettings(extras) {
+  const text = JSON.stringify(collectSettings(extras), null, 2) + "\n";
+  const pageName = (location.pathname.split("/").pop() || "index.html").replace(/\.html?$/, "");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  link.download = `${pageName}-settings-${new Date().toISOString().slice(0, 10)}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  document.getElementById("settings-note").textContent = `Saved ${link.download}. Load it back here, or drop it into a chat to make it the starting state.`;
+}
+
+/** Sets controls the way a user would (clicking buttons, moving sliders), so every handler runs as usual. */
+function applyControls(saved) {
+  for (const [id, choice] of Object.entries(saved.segmented || {})) {
+    const group = document.getElementById(id);
+    const button = group && group.querySelector(`button[${choice.attribute}="${CSS.escape(choice.value)}"]`);
+    if (button && !button.classList.contains("active")) button.click();
+  }
+  const rangeEntries = Object.entries(saved.ranges || {}).sort(([first], [second]) =>
+    Number(!SETTINGS_APPLY_FIRST.includes(first)) - Number(!SETTINGS_APPLY_FIRST.includes(second)));
+  for (const [id, value] of rangeEntries) {
+    const input = document.getElementById(id);
+    if (!input || Number(input.value) === value) continue;
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new Event("change"));
+  }
+  for (const [id, checked] of Object.entries(saved.checkboxes || {})) {
+    const input = document.getElementById(id);
+    if (input && input.checked !== checked) input.click();
+  }
+  for (const [id, value] of Object.entries(saved.selects || {})) {
+    const select = document.getElementById(id);
+    if (select && select.value !== value) { select.value = value; select.dispatchEvent(new Event("change")); }
+  }
+  for (const [id, open] of Object.entries(saved.panels || {})) {
+    const panel = document.getElementById(id);
+    if (panel) panel.open = open;
+  }
+}
+
+/** Applies a settings file: the controls, then the page's extras (camera, selection) through applyExtras. */
+function applySettings(file, applyExtras = () => {}) {
+  const saved = file.settings || file;
+  applyControls(saved);
+  applyExtras(saved);
+}
+
+function loadSettingsFile(fileObject, applyExtras) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const text = String(reader.result);
+      // Tolerate anything around the JSON (a note added by hand, for example).
+      const parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+      applySettings(parsed, applyExtras);
+      document.getElementById("settings-note").textContent = `Loaded ${fileObject.name}${parsed.saved ? ` (saved ${parsed.saved.slice(0, 16).replace("T", " ")})` : ""}.`;
+    } catch (error) {
+      document.getElementById("settings-note").textContent = `Couldn't read ${fileObject.name}: ${error.message}`;
+    }
+  };
+  reader.readAsText(fileObject);
+}
+
+/**
+ * Wires the Settings section's buttons. collectExtras() returns page state that isn't a control (for 3D pages,
+ * the camera); applyExtras(saved) restores it. Applies INITIAL_SETTINGS, if any, as the starting state.
+ */
+function setUpSettingsSection(collectExtras = () => ({}), applyExtras = () => {}) {
+  const fileInput = document.getElementById("settings-file");
+  document.getElementById("settings-export").addEventListener("click", () => exportSettings(collectExtras()));
+  document.getElementById("settings-load").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) loadSettingsFile(fileInput.files[0], applyExtras);
+    fileInput.value = "";
+  });
+  if (INITIAL_SETTINGS) applySettings(INITIAL_SETTINGS, applyExtras);
+}
+
+// The camera isn't a control, so it travels as an extra.
+function collectCameraSettings() {
+  const round = (vector) => vector.toArray().map((value) => Number(value.toFixed(3)));
+  return { camera: { position: round(camera.position), target: round(controls.target), up: round(camera.up) } };
+}
+
+function applyCameraSettings(saved) {
+  if (!saved.camera) return;
+  camera.position.fromArray(saved.camera.position);
+  camera.up.fromArray(saved.camera.up);
+  controls.target.fromArray(saved.camera.target);
+  controls.update();
+}
+
+
 // ===== Equations (KaTeX) =====
 
 function renderEquations() {
@@ -1566,11 +1850,18 @@ function syncControls() {
 }
 
 syncControls();
+setUpControlSections(document.getElementById("controls"));
+setUpExplanations(CONTROL_EXPLANATIONS);
+// On phones only the first section starts open, so the panel doesn't fill the screen.
+if (window.matchMedia("(max-width: 760px)").matches) {
+  document.querySelectorAll("#controls details.section:not(#section-galaxies)").forEach((section) => { section.open = false; });
+}
 drawLegend();
 resize();
 model = describeModel();
 updateObserverSliders();
 setView("grid");
+setUpSettingsSection(collectCameraSettings, applyCameraSettings);
 if (window.innerWidth <= 760) document.getElementById("panel-toggle").click();
 if (new URLSearchParams(location.search).has("selftest")) showSelfTestPanel();
 requestAnimationFrame(animate);

@@ -406,6 +406,17 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
 - Redshift: gravitational (−3.75e-7 A→B by default) shown separately from Andromeda's Doppler (−109.3 km/s,
   van der Marel 2012), which is ~1000× larger. Shapiro delay ~2.4 yr, extra ruler length ~0.37 pc (isotropic coords).
 - Not included: cosmic expansion (Local Group is bound), central black holes, galaxies' real orientations, M33/LMC.
+- Control panel (2026-12-06, owner's request) follows the shared `control-panels` skill: tinted collapsible sections
+  `section-galaxies` "The two galaxies", `section-beam` "Light beam" (includes the playback slider), `section-space`
+  "How space is drawn", `section-frame` "Reference frame", `section-clocks` "Clocks" (all open), `section-settings`
+  "Settings" and `section-notes` "Physics notes" (closed), each with a "?" tooltip; Expand all / Collapse all.
+  "How … works" panels (`CONTROL_EXPLANATIONS`) under `view-mode`, `anchor-mode` (shown only in the grid view, like the
+  group) and `frame-mode`, worded from the Physics notes. The mass-model groups have none (same method, different
+  Patel et al. parameters) and nor do the O presets (positions; no button stays active, so nothing is saved for them).
+  On phones only `section-galaxies` starts open (and the panel starts hidden, as before). Settings: Export settings
+  (.txt) / Load settings… save every control, every section's open state and the camera; `INITIAL_SETTINGS` (null)
+  sets the starting view; `SETTINGS_APPLY_FIRST = ["separation-slider"]` because the distance sets O's slider range.
+  The camera is restored last, since switching the view resets it. Panels sit above the 3D label layer (z-index 2).
 
 ## Known issues and open questions
 
