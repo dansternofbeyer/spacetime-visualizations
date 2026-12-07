@@ -83,6 +83,17 @@ The project's own code is MIT licensed (see `LICENSE`); everything listed here k
   doi:10.1109/sfcs.2000.892133; Discrete Comput. Geom. 28, 511, 2002) (persistence merging); K. Kobayashi &
   K. Sugihara (2002), Future Generation Computer Systems 18, 681, doi:10.1016/s0167-739x(02)00033-x (crystal Voronoi
   diagram, used for the pressure bubbles). References checked against Crossref.
+- **Cosmic web filaments in the Void Explorer:** M. A. Aragón-Calvo, B. J. T. Jones, R. van de Weygaert &
+  J. M. van der Hulst (2007), A&A 474, 315, doi:10.1051/0004-6361:20077880 (Multiscale Morphology Filter: Hessian
+  eigenvalue signatures); M. Cautun, R. van de Weygaert & B. J. T. Jones (2013), MNRAS 429, 1286,
+  doi:10.1093/mnras/sts416 (NEXUS+: filtering the log density); M. Cautun et al. (2014), MNRAS 441, 2923,
+  doi:10.1093/mnras/stu768 (evolution of the cosmic web, background); T. Sousbie (2011), MNRAS 414, 350,
+  doi:10.1111/j.1365-2966.2011.18394.x (DisPerSE: persistent Morse–Smale skeleton); J. Jones (2010), Artificial Life
+  16, 127, doi:10.1162/artl.2010.16.2.16202 (Physarum agent model); O. Elek, J. N. Burchett, J. X. Prochaska &
+  A. G. Forbes (2022), Artificial Life 28, 22, doi:10.1162/artl_a_00351 (Monte Carlo Physarum Machine);
+  J. N. Burchett et al. (2020), ApJL 891, L35, doi:10.3847/2041-8213/ab700c (MCPM applied to SDSS galaxies);
+  O. K. Smith (1961), Commun. ACM 4, 168, doi:10.1145/355578.366316 (eigenvalues of a symmetric 3×3 matrix). The page's
+  versions are simplified (see the "How … works" panels). References checked against Crossref.
 - **Methods behind the density-contrast view:** volume-limited samples and smoothed density fields as used throughout
   void studies (e.g. Hoyle & Vogeley 2002, ApJ 566, 641; Douglass, Veyrat & BenZvi 2023, ApJS 265, 7, whose SDSS DR7
   volume limit, z < 0.114 and M_r − 5 log h < −20.09, our detailed tier follows closely). Void surfaces use the

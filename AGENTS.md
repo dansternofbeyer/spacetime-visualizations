@@ -104,6 +104,25 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   leaned ~3 h⁻¹ Mpc to one side, which first gave wrong complex shares). Both it and the local clock reference fit now
   use `VoidGrid.evenPointsInBall` (R3 low-discrepancy sequence, self-tested). Local clock numbers shifted slightly:
   Boötes (ours #11, b = 1.2, margin 50) centre +5.0 ppm (was +5.8), tilt 25.8 ppm per 100 Mpc (was ~28). 33 self-tests.
+  **Cosmic web filaments (added 2026-12-06, owner's request):** Void Explorer subsection "Cosmic web filaments"
+  (`#sub-filaments`, segmented `#filament-method`: off / hessian / morse / physarum; `filamentState`,
+  `updateFilaments(force)`, rebuilt only when `filamentKey()` changes, so unrelated selection rebuilds keep a finished
+  swarm). Pure algorithms are in the physics core as `CosmicWeb` (11 self-tests; 44 in all):
+  `gaussianBlur` (masked, normalised), `symmetricEigenvalues`, `filamentShape`, `hessianFilamentSignature`,
+  `morseSmaleSkeleton`, `seededRandom`, `createPhysarum`/`physarumStep`.
+  - Hessian (NEXUS+/MMF-style): ln(1 + δ) (1 + δ ≥ 0.05) blurred to total σ = 8, 11.3, 16 h⁻¹ Mpc; signature
+    |λ2/λ1|(1 − |λ3/λ1|)|λ2|σ², max over scales, zeroed where δ ≤ 0 (the log made fake ridges inside Boötes);
+    surface at the top "share" (default 6%) of the region's volume.
+  - Morse–Smale (DisPerSE-style, on the grid, not a Delaunay tessellation): steepest-ascent peaks, highest pass per
+    adjacent pair, merge tree highest pass first, persistence in ln(1 + δ) (default 0.15); cancelled peaks' arcs carry
+    kept arcs on (`carries`); loop-closing passes need δ > 0. Arcs with their pass in the region are drawn whole.
+    Boötes #13, margin 50: ~6 raw peaks inside the region, 23 arcs, 13 peaks: sparse because the grid is 8 h⁻¹ Mpc smoothed.
+  - Physarum (MCPM-style): grid ≤ 140k voxels (~3 Mpc), 24k agents, 360 steps (trace counted after 80), seeded; food =
+    volume-limited SDSS galaxies (z < 0.114, same M_r cut as the detailed tier; a magnitude-limited sample over-fed the
+    near side), weighted by stellar mass. Animated with requestAnimationFrame, so it stalls while the tab is hidden.
+  - Notes report the volume and Σ(1 + δ) share and, for comparison, what the densest voxels of the same volume hold
+    (Boötes #13: densest 6% holds 14%; Hessian tubes 11%; swarm 10% at 4%). Limited by the 8 h⁻¹ Mpc smoothing.
+    Possible next steps: run MCPM/DisPerSE directly on galaxies (finer), nodes/walls classification as full NEXUS+.
   **Next (owner):** interface clean-up before pushing (void commits are local only); brainstorm new wall-drawing
   rules and void definitions in the Explorer; more ways to navigate the space.
   Owner's target depth z ≈ 0.24: SDSS is uniform only to z ≈ 0.11, so deeper voids are large-scale only.

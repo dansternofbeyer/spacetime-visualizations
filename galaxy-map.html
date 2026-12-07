@@ -271,6 +271,25 @@
 
     </details>
 
+    <details class="subsection" id="sub-filaments">
+    <summary data-tip="Trace the filaments of the cosmic web around the selected void, three different ways.">Cosmic web filaments</summary>
+    <div class="segmented row" id="filament-method">
+      <button data-filaments="off" class="active">Off</button>
+      <button data-filaments="hessian">Hessian (NEXUS+)</button>
+      <button data-filaments="morse">Morse–Smale (DisPerSE)</button>
+      <button data-filaments="physarum">Slime mould (MCPM)</button>
+    </div>
+    <label id="filament-share-row">Draw the strongest <span class="value" id="filament-share-value"></span> of the region's volume
+      <input type="range" id="filament-share" min="2" max="25" step="1" value="6"></label>
+    <label id="filament-persistence-row">Persistence: a peak must rise <span class="value" id="filament-persistence-value"></span>
+      above its pass, in ln(1 + δ)
+      <input type="range" id="filament-persistence" min="0.05" max="1.5" step="0.05" value="0.15"></label>
+    <div class="row" id="filament-run-row"><button class="small" id="filament-run">▶ Grow again</button></div>
+    <p class="experimental">Experimental: simplified versions of each method, run on this page's SDSS density grid.</p>
+    <p class="note" id="filament-note"></p>
+
+    </details>
+
     <details class="subsection" id="sub-wall-rule">
     <summary data-tip="How walls between catalog voids are placed. Used by “Spheres + wall rule” and by the walls on the cut.">Wall drawing rule</summary>
     <div class="segmented row" id="wall-rule">
@@ -1007,6 +1026,341 @@ const VoidGrid = {
   },
 };
 
+// ----- Cosmic web filaments: three ways of finding them on a grid -----
+// hessianFilamentSignature  NEXUS+/MMF style: where the field's curvature is strong across two directions and weak
+//                           along the third (a ridge line), measured at several smoothing scales.
+// morseSmaleSkeleton        DisPerSE style: lines climbing from each saddle (the highest pass between two density
+//                           peaks) up to both peaks, keeping only pairs that stand out by more than a persistence.
+// Physarum (createPhysarum / physarumStep)  MCPM style: a swarm of slime-mould agents that follow each other's
+//                           trails, attracted by deposits at the galaxies, settles onto the network joining them.
+const CosmicWeb = {
+  /**
+   * Gaussian blur of values over the voxels inside the mask, one axis at a time. Voxels outside don't count: each
+   * result is a weighted mean of the inside voxels near it, so a constant field stays constant up to the edges.
+   */
+  gaussianBlur(dims, values, inside, sigmaVoxels) {
+    const total = dims[0] * dims[1] * dims[2];
+    const result = new Float32Array(total);
+    if (!(sigmaVoxels > 0.05)) { for (let v = 0; v < total; v++) result[v] = inside[v] ? values[v] : 0; return result; }
+    const reach = Math.ceil(3 * sigmaVoxels);
+    const kernel = [];
+    for (let offset = -reach; offset <= reach; offset++) kernel.push(Math.exp(-0.5 * (offset / sigmaVoxels) ** 2));
+    let sums = new Float32Array(total), weights = new Float32Array(total);
+    for (let v = 0; v < total; v++) if (inside[v]) { sums[v] = values[v]; weights[v] = 1; }
+    const strides = [dims[1] * dims[2], dims[2], 1];
+    for (let axis = 0; axis < 3; axis++) {
+      const nextSums = new Float32Array(total), nextWeights = new Float32Array(total);
+      const stride = strides[axis], length = dims[axis];
+      for (let v = 0; v < total; v++) {
+        const position = Math.floor(v / stride) % length;
+        let sum = 0, weight = 0;
+        for (let offset = -reach; offset <= reach; offset++) {
+          const p = position + offset;
+          if (p < 0 || p >= length) continue;
+          const w = kernel[offset + reach];
+          sum += w * sums[v + offset * stride];
+          weight += w * weights[v + offset * stride];
+        }
+        nextSums[v] = sum;
+        nextWeights[v] = weight;
+      }
+      sums = nextSums;
+      weights = nextWeights;
+    }
+    for (let v = 0; v < total; v++) result[v] = inside[v] && weights[v] > 0 ? sums[v] / weights[v] : 0;
+    return result;
+  },
+
+  /** Eigenvalues of the symmetric 3×3 matrix [[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]], smallest first (exact, trigonometric). */
+  symmetricEigenvalues(xx, yy, zz, xy, xz, yz) {
+    const offDiagonal = xy * xy + xz * xz + yz * yz;
+    if (offDiagonal < 1e-30) return [xx, yy, zz].sort((a, b) => a - b);
+    const mean = (xx + yy + zz) / 3;
+    const a = xx - mean, b = yy - mean, c = zz - mean;
+    const p = Math.sqrt((a * a + b * b + c * c + 2 * offDiagonal) / 6);
+    const determinant = (a * (b * c - yz * yz) - xy * (xy * c - yz * xz) + xz * (xy * yz - b * xz)) / (p * p * p);
+    const angle = Math.acos(Math.max(-1, Math.min(1, determinant / 2))) / 3;
+    const largest = mean + 2 * p * Math.cos(angle);
+    const smallest = mean + 2 * p * Math.cos(angle + 2 * Math.PI / 3);
+    return [smallest, 3 * mean - largest - smallest, largest];
+  },
+
+  /**
+   * How filament-like a point is from its Hessian eigenvalues λ1 ≤ λ2 ≤ λ3, between 0 and 1: a density ridge line has
+   * two strongly negative eigenvalues of the same size (curving down across the line) and one near zero (flat along
+   * it). Shape = |λ2/λ1| × max(0, 1 − |λ3/λ1|), and 0 unless λ1 and λ2 are both negative (the MMF/NEXUS form).
+   */
+  filamentShape(l1, l2, l3) {
+    if (!(l1 < 0 && l2 < 0)) return 0;
+    return Math.abs(l2 / l1) * Math.max(0, 1 - Math.abs(l3 / l1));
+  },
+
+  /**
+   * Filament signature of a (smoothed) field at every inside voxel: shape × |λ2| × σ², with the Hessian from
+   * finite differences in voxel units. Multiplying by σ² ("scale normalisation") lets signatures from different
+   * smoothing scales be compared, so the strongest over all scales can be kept. 0 where a neighbour is missing.
+   */
+  hessianFilamentSignature(dims, inside, values, sigmaVoxels) {
+    const [n0, n1, n2] = dims;
+    const signature = new Float32Array(n0 * n1 * n2);
+    const at = (i, j, k) => values[(i * n1 + j) * n2 + k];
+    const ok = (i, j, k) => inside[(i * n1 + j) * n2 + k];
+    const normalisation = Math.max(1, sigmaVoxels) ** 2;
+    for (let i = 1; i < n0 - 1; i++) for (let j = 1; j < n1 - 1; j++) for (let k = 1; k < n2 - 1; k++) {
+      let complete = true;
+      for (let di = -1; di <= 1 && complete; di++) for (let dj = -1; dj <= 1 && complete; dj++) for (let dk = -1; dk <= 1; dk++) {
+        if (!ok(i + di, j + dj, k + dk)) { complete = false; break; }
+      }
+      if (!complete) continue;
+      const centre = at(i, j, k);
+      const xx = at(i + 1, j, k) - 2 * centre + at(i - 1, j, k);
+      const yy = at(i, j + 1, k) - 2 * centre + at(i, j - 1, k);
+      const zz = at(i, j, k + 1) - 2 * centre + at(i, j, k - 1);
+      const xy = (at(i + 1, j + 1, k) - at(i + 1, j - 1, k) - at(i - 1, j + 1, k) + at(i - 1, j - 1, k)) / 4;
+      const xz = (at(i + 1, j, k + 1) - at(i + 1, j, k - 1) - at(i - 1, j, k + 1) + at(i - 1, j, k - 1)) / 4;
+      const yz = (at(i, j + 1, k + 1) - at(i, j + 1, k - 1) - at(i, j - 1, k + 1) + at(i, j - 1, k - 1)) / 4;
+      const [l1, l2, l3] = CosmicWeb.symmetricEigenvalues(xx, yy, zz, xy, xz, yz);
+      signature[(i * n1 + j) * n2 + k] = CosmicWeb.filamentShape(l1, l2, l3) * Math.abs(l2) * normalisation;
+    }
+    return signature;
+  },
+
+  /**
+   * A DisPerSE-style filament skeleton of a field (high = dense). Every voxel climbs to its peak; where two peaks'
+   * catchments touch, the highest touching pair is the saddle (the pass between them). Saddles are taken highest
+   * first, joining peaks as the level drops (a merge tree); a pass whose lower peak rises less than `persistence`
+   * above it is noise and cancelled. Each kept saddle gives an arc: the steepest-ascent paths from the pass up to both
+   * peaks. An arc ending at a cancelled peak is carried on along that peak's cancelled arc, as DisPerSE does when it
+   * simplifies. A pass that only closes a loop is kept if it is persistent and above `loopFloor`.
+   * Returns { nodes: [peak voxels], arcs: [{ path: [voxels], saddle, saddleValue, persistence, carries }] }, where carries is
+   * the cancelled peak an arc carries on from (−1 for an arc kept in its own right).
+   */
+  morseSmaleSkeleton(dims, inside, values, persistence, loopFloor = -Infinity) {
+    const [n0, n1, n2] = dims;
+    const negated = new Float32Array(values.length);
+    for (let v = 0; v < values.length; v++) negated[v] = -values[v];
+    const up = VoidGrid.steepestDescentPointers(dims, inside, negated);
+    const peakOf = VoidGrid.followPointers(up, inside);
+    const passes = new Map();
+    const KEY_SCALE = 8388608;
+    const forwardSteps = VoidGrid.neighbourSteps().filter((step) => step.di * 9 + step.dj * 3 + step.dk > 0);
+    for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) {
+      const voxel = (i * n1 + j) * n2 + k;
+      const peak = peakOf[voxel];
+      if (!inside[voxel] || peak < 0) continue;
+      VoidGrid.forEachNeighbour(dims, inside, i, j, k, forwardSteps, (neighbour) => {
+        const other = peakOf[neighbour];
+        if (other < 0 || other === peak) return;
+        const key = Math.min(peak, other) * KEY_SCALE + Math.max(peak, other);
+        const height = Math.min(values[voxel], values[neighbour]);
+        const known = passes.get(key);
+        if (!known || height > known.saddleValue) passes.set(key, { peakA: peak, peakB: other, a: voxel, b: neighbour, saddleValue: height });
+      });
+    }
+    const parent = new Map();
+    const find = (peak) => {
+      if (!parent.has(peak)) parent.set(peak, peak);
+      while (parent.get(peak) !== peak) { parent.set(peak, parent.get(parent.get(peak))); peak = parent.get(peak); }
+      return peak;
+    };
+    const kept = [], cancelledArcOf = new Map();
+    for (const pass of [...passes.values()].sort((x, y) => y.saddleValue - x.saddleValue)) {
+      pass.persistence = Math.min(values[pass.peakA], values[pass.peakB]) - pass.saddleValue;
+      const rootA = find(pass.peakA), rootB = find(pass.peakB);
+      if (rootA === rootB) {
+        if (pass.persistence >= persistence && pass.saddleValue >= loopFloor) kept.push(pass);
+        continue;
+      }
+      const [higher, lower] = values[rootA] >= values[rootB] ? [rootA, rootB] : [rootB, rootA];
+      parent.set(lower, higher);
+      // The lower root peak dies here; how far it stood above this pass is its persistence.
+      if (values[lower] - pass.saddleValue >= persistence) kept.push(pass);
+      else { pass.carries = lower; cancelledArcOf.set(lower, pass); }
+    }
+    // Carry arcs on through cancelled peaks until they reach a surviving one.
+    const arcs = [...kept];
+    const included = new Set(arcs);
+    for (let index = 0; index < arcs.length; index++) {
+      for (const end of [arcs[index].peakA, arcs[index].peakB]) {
+        const onward = cancelledArcOf.get(end);
+        if (onward && !included.has(onward)) { included.add(onward); arcs.push(onward); }
+      }
+    }
+    const climb = (voxel) => { const path = [voxel]; while (up[voxel] >= 0) { voxel = up[voxel]; path.push(voxel); } return path; };
+    const nodes = new Set();
+    for (const arc of arcs) { nodes.add(arc.peakA); nodes.add(arc.peakB); }
+    for (const peak of [...nodes]) if (cancelledArcOf.has(peak)) nodes.delete(peak);
+    return {
+      nodes: [...nodes],
+      arcs: arcs.map((arc) => ({ path: [...climb(arc.a).reverse(), ...climb(arc.b)], saddle: arc.a, saddleValue: arc.saddleValue,
+        persistence: arc.persistence, carries: arc.carries ?? -1 })),
+    };
+  },
+
+  /** A small, fast, seeded random number generator (mulberry32), so a run can be repeated exactly. */
+  seededRandom(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  },
+
+  /**
+   * A Physarum (slime mould) swarm on a grid, after Jones (2010) and the Monte Carlo Physarum Machine of Elek,
+   * Burchett et al. Each agent looks ahead (sensing distance) along its heading and along one random direction
+   * tilted by the sensing angle, then turns toward the second with probability t₂ᵉ / (t₁ᵉ + t₂ᵉ), where t is the trail
+   * there and e the sampling exponent. It steps forward and leaves trail. Sources (galaxies) add trail every step,
+   * the trail spreads (diffuses) and fades (decays), and the agents' visits build up the "trace", which outlines the
+   * network. Agents that leave the mask are reborn at a random source.
+   * sources: { voxels: Int32Array, weights: Float32Array }. options: agents, senseDistance, senseAngle (radians),
+   * stepSize (voxels), exponent, agentDeposit, sourceDeposit, decay (share lost per step), seed.
+   */
+  createPhysarum(dims, inside, sources, options) {
+    const total = dims[0] * dims[1] * dims[2];
+    const random = CosmicWeb.seededRandom(options.seed ?? 1);
+    const count = options.agents;
+    const state = { dims, inside, sources, options, random, steps: 0,
+      trail: new Float32Array(total), trace: new Float32Array(total),
+      position: new Float32Array(count * 3), heading: new Float32Array(count * 3) };
+    const sourceTotal = sources.weights.reduce((sum, weight) => sum + weight, 0);
+    state.sourceCumulative = new Float64Array(sources.weights.length);
+    let running = 0;
+    sources.weights.forEach((weight, index) => { running += weight / sourceTotal; state.sourceCumulative[index] = running; });
+    for (let agent = 0; agent < count; agent++) CosmicWeb.rebirthAgent(state, agent);
+    return state;
+  },
+
+  /** Puts an agent on a random source (chosen by weight), a little scattered, with a random heading. */
+  rebirthAgent(state, agent) {
+    const { dims, sources, random } = state;
+    const pick = random();
+    let low = 0, high = state.sourceCumulative.length - 1;
+    while (low < high) { const middle = (low + high) >> 1; if (state.sourceCumulative[middle] < pick) low = middle + 1; else high = middle; }
+    const voxel = sources.voxels[low];
+    const k = voxel % dims[2], j = Math.floor(voxel / dims[2]) % dims[1], i = Math.floor(voxel / (dims[1] * dims[2]));
+    state.position[agent * 3] = i + random() - 0.5;
+    state.position[agent * 3 + 1] = j + random() - 0.5;
+    state.position[agent * 3 + 2] = k + random() - 0.5;
+    CosmicWeb.randomUnitVector(random, state.heading, agent * 3);
+  },
+
+  randomUnitVector(random, target, offset) {
+    const z = 2 * random() - 1, angle = 2 * Math.PI * random(), r = Math.sqrt(1 - z * z);
+    target[offset] = r * Math.cos(angle); target[offset + 1] = r * Math.sin(angle); target[offset + 2] = z;
+  },
+
+  /** The voxel nearest a point in voxel coordinates, or −1 outside the mask. */
+  voxelAt(state, x, y, z) {
+    const [n0, n1, n2] = state.dims;
+    const i = Math.round(x), j = Math.round(y), k = Math.round(z);
+    if (i < 0 || j < 0 || k < 0 || i >= n0 || j >= n1 || k >= n2) return -1;
+    const voxel = (i * n1 + j) * n2 + k;
+    return state.inside[voxel] ? voxel : -1;
+  },
+
+  /** One step of the swarm: sense, turn, move, deposit, then let the trail spread and fade. */
+  physarumStep(state) {
+    const { options, random, position, heading, trail, trace } = state;
+    const { senseDistance, senseAngle, stepSize, exponent, agentDeposit } = options;
+    const cosine = Math.cos(senseAngle), sine = Math.sin(senseAngle);
+    const trailAt = (x, y, z) => { const voxel = CosmicWeb.voxelAt(state, x, y, z); return voxel < 0 ? 0 : trail[voxel]; };
+    const side = new Float32Array(3);
+    for (let agent = 0; agent < options.agents; agent++) {
+      const p = agent * 3;
+      const hx = heading[p], hy = heading[p + 1], hz = heading[p + 2];
+      // One random direction at the sensing angle from the heading.
+      CosmicWeb.randomUnitVector(random, side, 0);
+      const along = side[0] * hx + side[1] * hy + side[2] * hz;
+      let sx = side[0] - along * hx, sy = side[1] - along * hy, sz = side[2] - along * hz;
+      const length = Math.hypot(sx, sy, sz) || 1;
+      sx /= length; sy /= length; sz /= length;
+      const tx = cosine * hx + sine * sx, ty = cosine * hy + sine * sy, tz = cosine * hz + sine * sz;
+      const ahead = trailAt(position[p] + senseDistance * hx, position[p + 1] + senseDistance * hy, position[p + 2] + senseDistance * hz);
+      const turned = trailAt(position[p] + senseDistance * tx, position[p + 1] + senseDistance * ty, position[p + 2] + senseDistance * tz);
+      const aheadWeight = ahead ** exponent, turnedWeight = turned ** exponent;
+      const chance = aheadWeight + turnedWeight > 0 ? turnedWeight / (aheadWeight + turnedWeight) : 0.5;
+      if (random() < chance) { heading[p] = tx; heading[p + 1] = ty; heading[p + 2] = tz; }
+      position[p] += stepSize * heading[p];
+      position[p + 1] += stepSize * heading[p + 1];
+      position[p + 2] += stepSize * heading[p + 2];
+      const voxel = CosmicWeb.voxelAt(state, position[p], position[p + 1], position[p + 2]);
+      if (voxel < 0) { CosmicWeb.rebirthAgent(state, agent); continue; }
+      trail[voxel] += agentDeposit;
+      trace[voxel] += 1;
+    }
+    const { voxels, weights } = state.sources;
+    for (let index = 0; index < voxels.length; index++) trail[voxels[index]] += options.sourceDeposit * weights[index];
+    // Spread over neighbouring voxels (a short Gaussian blur, σ = 0.7 voxel) and fade.
+    const spread = CosmicWeb.gaussianBlur(state.dims, trail, state.inside, 0.7);
+    const keep = 1 - options.decay;
+    for (let v = 0; v < trail.length; v++) trail[v] = spread[v] * keep;
+    state.steps++;
+  },
+};
+
+// Small test fields for the cosmic web self-tests.
+const CosmicWebTests = {
+  eigenvalues: () => CosmicWeb.symmetricEigenvalues(2, 2, 5, 1, 0, 0),
+  eigenvalueProduct: () => CosmicWeb.symmetricEigenvalues(4, 3, 5, 1, 2, 0).reduce((a, b) => a * b, 1),
+  // A Gaussian tube along k and a Gaussian blob, both of width 3 voxels, on a 15 × 15 × 15 grid.
+  field(kind) {
+    const n = 15, dims = [n, n, n], values = new Float32Array(n ** 3), inside = new Uint8Array(n ** 3).fill(1);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+      const r2 = (i - 7) ** 2 + (j - 7) ** 2 + (kind === "blob" ? (k - 7) ** 2 : 0);
+      values[(i * n + j) * n + k] = Math.exp(-r2 / 18);
+    }
+    return { dims, values, inside, centre: (7 * n + 7) * n + 7 };
+  },
+  signatureAtCentre(kind) {
+    const { dims, values, inside, centre } = CosmicWebTests.field(kind);
+    return CosmicWeb.hessianFilamentSignature(dims, inside, values, 1)[centre];
+  },
+  // Spread of a single spike blurred along a line: its variance should be σ².
+  blurVariance(sigma) {
+    const n = 61, values = new Float32Array(n), inside = new Uint8Array(n).fill(1);
+    values[30] = 1;
+    const blurred = CosmicWeb.gaussianBlur([1, 1, n], values, inside, sigma);
+    let sum = 0, moment = 0;
+    blurred.forEach((value, k) => { sum += value; moment += value * (k - 30) ** 2; });
+    return moment / sum;
+  },
+  // A constant field with a hole in the mask stays constant everywhere inside.
+  blurConstantError() {
+    const dims = [9, 9, 9], values = new Float32Array(729).fill(2), inside = new Uint8Array(729).fill(1);
+    for (let v = 0; v < 729; v += 7) inside[v] = 0;
+    const blurred = CosmicWeb.gaussianBlur(dims, values, inside, 1.5);
+    let worst = 0;
+    for (let v = 0; v < 729; v++) if (inside[v]) worst = Math.max(worst, Math.abs(blurred[v] - 2));
+    return worst;
+  },
+  skeleton(values, persistence) {
+    return CosmicWeb.morseSmaleSkeleton([1, 1, values.length], new Uint8Array(values.length).fill(1), Float32Array.from(values), persistence);
+  },
+  // Two attractors 9 voxels apart: share of the swarm's visits within 2.5 voxels of the line joining them,
+  // divided by that tube's share of the volume (1 = no preference).
+  physarumConcentration() {
+    const n = 20, dims = [n, n, n], inside = new Uint8Array(n ** 3).fill(1);
+    const index = (i, j, k) => (i * n + j) * n + k;
+    const sources = { voxels: Int32Array.from([index(5, 10, 10), index(14, 10, 10)]), weights: Float32Array.from([1, 1]) };
+    const state = CosmicWeb.createPhysarum(dims, inside, sources, { agents: 1500, senseDistance: 2, senseAngle: 0.5, stepSize: 1,
+      exponent: 4, agentDeposit: 1, sourceDeposit: 30, decay: 0.1, seed: 7 });
+    for (let step = 0; step < 120; step++) CosmicWeb.physarumStep(state);
+    let near = 0, nearVoxels = 0, all = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+      const along = Math.max(5, Math.min(14, i));
+      const isNear = Math.hypot(i - along, j - 10, k - 10) <= 2.5;
+      const visits = state.trace[index(i, j, k)];
+      all += visits;
+      if (isNear) { near += visits; nearVoxels++; }
+    }
+    return (near / all) / (nearVoxels / n ** 3);
+  },
+};
+
 // Small test grids for the self-tests: a line of voxels along the k axis.
 const VoidGridTestBall = {
   // Mean position of 8000 even points in the unit ball (should be ~0) and share inside radius ½ (should be ⅛).
@@ -1125,6 +1479,28 @@ const PhysicsSelfTests = [
     expected: 21, relativeTolerance: 0, source: "Multiplicatively weighted growth: x/2 = 31 − x at x = 20.7" },
   { name: "Bubbles can't pass through each other (fast bubble stopped by a slow one)", actual: () => VoidGridTestLine.grow(31, 10, 10, 1),
     expected: 10, relativeTolerance: 0, source: "Crystal growth Voronoi diagram (Kobayashi & Sugihara 2002)" },
+  { name: "Hessian: eigenvalues of [[2,1,0],[1,2,0],[0,0,5]] are 1, 3, 5 (middle one)", actual: () => CosmicWebTests.eigenvalues()[1],
+    expected: 3, relativeTolerance: 1e-9, source: "Exact eigenvalues of a symmetric 3×3 matrix (Smith 1961)" },
+  { name: "Hessian: product of eigenvalues equals the determinant (43)", actual: () => CosmicWebTests.eigenvalueProduct(),
+    expected: 43, relativeTolerance: 1e-9, source: "det A = λ1 λ2 λ3" },
+  { name: "Filament shape: λ = (−2, −2, 0), a perfect ridge line, scores 1", actual: () => CosmicWeb.filamentShape(-2, -2, 0),
+    expected: 1, relativeTolerance: 1e-12, source: "MMF/NEXUS filament signature (Aragón-Calvo et al. 2007; Cautun et al. 2013)" },
+  { name: "Filament shape: a sheet (−2, 0, 0) and a blob (−2, −2, −2) score 0", actual: () => 1 + CosmicWeb.filamentShape(-2, 0, 0) + CosmicWeb.filamentShape(-2, -2, -2),
+    expected: 1, relativeTolerance: 1e-12, source: "MMF/NEXUS filament signature" },
+  { name: "Hessian signature: a Gaussian tube scores, a Gaussian blob of the same width doesn't", actual: () => (CosmicWebTests.signatureAtCentre("tube") > 0.05 ? 1 : 0) + CosmicWebTests.signatureAtCentre("blob"),
+    expected: 1, relativeTolerance: 1e-6, source: "Eigenvalues of a tube: (−a, −a, 0); of a blob: (−a, −a, −a)" },
+  { name: "Gaussian blur: a spike spreads with variance σ² (σ = 2 voxels)", actual: () => CosmicWebTests.blurVariance(2),
+    expected: 4, relativeTolerance: 0.03, source: "Variance of a Gaussian kernel" },
+  { name: "Gaussian blur: a constant field stays constant next to masked-out voxels", actual: () => 1 + CosmicWebTests.blurConstantError(),
+    expected: 1, relativeTolerance: 1e-6, source: "Normalised convolution" },
+  { name: "Morse–Smale: two peaks (3 and 5) over a pass at 1 give one arc at persistence 1", actual: () => CosmicWebTests.skeleton([0, 3, 1, 2, 5, 0], 1).arcs.length,
+    expected: 1, relativeTolerance: 0, source: "Saddle–maximum arcs (Sousbie 2011, DisPerSE)" },
+  { name: "Morse–Smale: …and none at persistence 3 (the lower peak stands only 2 above the pass)", actual: () => CosmicWebTests.skeleton([0, 3, 1, 2, 5, 0], 3).arcs.length,
+    expected: 0, relativeTolerance: 0, source: "Topological persistence (Edelsbrunner et al. 2002)" },
+  { name: "Morse–Smale: an arc through a cancelled small peak is carried on to the next real one", actual: () => CosmicWebTests.skeleton([0, 5, 1, 2, 1.8, 4, 0], 1).nodes.length * 10 + CosmicWebTests.skeleton([0, 5, 1, 2, 1.8, 4, 0], 1).arcs.length,
+    expected: 22, relativeTolerance: 0, source: "Persistence simplification of the Morse–Smale complex (DisPerSE)" },
+  { name: "Physarum: the swarm gathers along the line joining two attractors (over 3× its volume share)", actual: () => Math.min(3, CosmicWebTests.physarumConcentration()),
+    expected: 3, relativeTolerance: 0, source: "Jones (2010) agent model; MCPM (Burchett et al. 2020)" },
 ];
 // ===== PHYSICS CORE END =====
 </script>
@@ -1990,7 +2366,7 @@ function refreshClipping() {
     setPlanes(cutState.foamMesh.material, cut);
     for (const child of cutState.foamMesh.children) setPlanes(child.material, cut);
   }
-  for (const object of voidSelection.objects) {
+  for (const object of [...voidSelection.objects, ...(filamentState.group ? [filamentState.group] : [])]) {
     object.traverse((child) => {
       if (!child.material) return;
       if (child.userData.isFatLine || child.material.isLineMaterial) child.material.clipping = cut.length > 0;
@@ -3554,9 +3930,9 @@ function buildSelectionCrystal() {
 /** Rebuilds everything the Explorer draws for the selected void. */
 function rebuildSelectionView() {
   disposeSelectionObjects();
-  if (!voidSelection.active) { describeSelection(); return; }
+  if (!voidSelection.active) { updateFilaments(); describeSelection(); return; }
   placeSelectedVoid();
-  if (viewState.distanceModel !== "lcdm") { describeSelection(); return; }
+  if (viewState.distanceModel !== "lcdm") { updateFilaments(); describeSelection(); return; }
   voidSelection.localReference = fitLocalReference();
   if (voidSelection.showMaximal) {
     const spheres = buildSelectedVoidSpheres();
@@ -3597,6 +3973,7 @@ function rebuildSelectionView() {
     const arrows = buildGalaxyArrows();
     if (arrows) { scene.add(arrows); voidSelection.objects.push(arrows); }
   }
+  updateFilaments();
   refreshClipping();
   updateClockVisibility();
   describeSelection();
@@ -3761,10 +4138,10 @@ const VOID_DEFINITION_NAMES = {
 const LABEL_DEFINITIONS = ["spheres", "ridges", "hills", "sources", "pressure"];
 
 /** A cube of voxels around the selected void; inside = in the (padded) ball and the SDSS volume. */
-function buildRegionGrid(padding = 0) {
+function buildRegionGrid(padding = 0, maximumVoxels = DEFINITION_MAXIMUM_VOXELS) {
   const radius = selectedRegionRadiusMpc();
   const outer = radius + padding;
-  const voxel = Math.max(DEFINITION_MINIMUM_VOXEL_MPC, Math.cbrt((2 * outer) ** 3 / DEFINITION_MAXIMUM_VOXELS));
+  const voxel = Math.max(DEFINITION_MINIMUM_VOXEL_MPC, Math.cbrt((2 * outer) ** 3 / maximumVoxels));
   const count = Math.ceil((2 * outer) / voxel) + 1;
   const dims = [count, count, count];
   const origin = voidSelection.centre.clone().addScalar(-outer);
@@ -4203,6 +4580,373 @@ function describeDefinition(stats) {
     + `Voxels ${stats.voxel.toFixed(1)} Mpc; built in ${Math.round(voidSelection.lastFoamMilliseconds)} ms.`;
 }
 
+// ===== Void Explorer: filaments of the cosmic web =====
+//
+// Three ways of tracing the filaments around the selected void, all from the same SDSS data:
+//   hessian   NEXUS+-style: the Hessian (second derivatives) of the log density, at several smoothing scales; a
+//             filament curves down steeply across two directions and stays level along the third.
+//   morse     DisPerSE-style: the Morse–Smale skeleton of the log density, lines climbing from each pass between two
+//             density peaks to both peaks, simplified by persistence.
+//   physarum  MCPM-style: a slime-mould swarm attracted to the galaxies themselves (not the smoothed field), run as
+//             an animation; the network its trails settle onto is drawn when it finishes.
+// The first two work on the density grid used by the void definitions (padded, so lines near the edge still find
+// their peaks) and are drawn inside the region only.
+
+const FILAMENT_SCALES_H_INVERSE_MPC = [8, 11.3, 16];   // total smoothing σ; the detailed tier is already at 8
+const FILAMENT_BASE_SMOOTHING_H_INVERSE_MPC = 8;
+const FILAMENT_DENSITY_FLOOR = 0.05;                   // 1 + δ is kept above this before taking the log
+const FILAMENT_COLOR = new THREE.Color("#ffc857");
+const FILAMENT_FAINT_COLOR = new THREE.Color("#b5651d");
+const FILAMENT_BRIGHT_COLOR = new THREE.Color("#fff3c4");
+const PHYSARUM_MAXIMUM_VOXELS = 140000;
+const PHYSARUM_SAMPLE_MAXIMUM_REDSHIFT = 0.114;          // the detailed density tier's volume-limited sample
+const PHYSARUM_AGENTS = 24000;
+const PHYSARUM_STEPS = 360;
+const PHYSARUM_BURN_IN_STEPS = 80;                     // the trace is counted after the swarm has settled
+const PHYSARUM_STEPS_PER_FRAME = 4;
+const PHYSARUM_OPTIONS = { senseDistance: 2.5, senseAngle: 0.45, stepSize: 0.8, exponent: 4, agentDeposit: 1,
+  sourceDeposit: 6, decay: 0.08 };
+const FILAMENT_METHOD_NAMES = { hessian: "Hessian filaments (NEXUS+-style)", morse: "Morse–Smale skeleton (DisPerSE-style)",
+  physarum: "Slime-mould network (MCPM-style)" };
+
+const filamentState = { method: "off", sharePercent: 6, persistence: 0.15, group: null, key: "", stats: null,
+  run: null, runCount: 0, lastMilliseconds: 0 };
+
+/** ln(1 + δ) on the grid (1 + δ floored), with the same mask as δ. */
+function logDensityOnGrid(grid) {
+  const density = gridDensity(grid);
+  const values = new Float32Array(grid.total);
+  for (let index = 0; index < grid.total; index++) {
+    if (density.inside[index]) values[index] = Math.log(Math.max(FILAMENT_DENSITY_FLOOR, 1 + density.values[index]));
+  }
+  return { values, inside: density.inside, density };
+}
+
+/** Voxels that are both in the region's ball and in the measured field. */
+function regionMask(grid, inside) {
+  const mask = new Uint8Array(grid.total);
+  for (let index = 0; index < grid.total; index++) mask[index] = grid.inRegion[index] && inside[index] ? 1 : 0;
+  return mask;
+}
+
+/** Share of the region's volume and of its galaxies (Σ (1 + δ)) in the voxels where chosen is 1. */
+function filamentFractions(grid, mask, chosen) {
+  const density = gridDensity(grid);
+  let volume = 0, chosenVolume = 0, mass = 0, chosenMass = 0;
+  const weights = [];
+  for (let index = 0; index < grid.total; index++) {
+    if (!mask[index]) continue;
+    const weight = Math.max(0, 1 + density.values[index]);
+    volume++; mass += weight; weights.push(weight);
+    if (chosen[index]) { chosenVolume++; chosenMass += weight; }
+  }
+  // For comparison: the most any choice of that much volume could hold (its densest voxels).
+  weights.sort((a, b) => b - a);
+  let densestMass = 0;
+  for (let index = 0; index < chosenVolume; index++) densestMass += weights[index];
+  return { volumeShare: volume ? chosenVolume / volume : 0, massShare: mass ? chosenMass / mass : 0, densestShare: mass ? densestMass / mass : 0 };
+}
+
+/** A translucent surface around the voxels whose value is at least level (inside the mask). */
+function filamentSurface(grid, values, mask, level, color, opacity) {
+  const geometry = isoSurfaceGeometry(grid, values, mask, level);
+  if (!geometry) return null;
+  return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false,
+    side: THREE.DoubleSide }));
+}
+
+/** The level above which the strongest `share` of the mask's voxels lie. */
+function levelForShare(values, mask, share) {
+  return percentile(values, mask, 1 - share);
+}
+
+// ----- Hessian (NEXUS+-style) -----
+
+function buildHessianFilaments() {
+  const grid = buildRegionGrid(DEFINITION_PADDING_MPC);
+  const { values, inside } = logDensityOnGrid(grid);
+  const h = viewState.hubbleConstant / 100;
+  const signature = new Float32Array(grid.total);
+  for (const scale of FILAMENT_SCALES_H_INVERSE_MPC) {
+    const extra = Math.sqrt(Math.max(0, scale ** 2 - FILAMENT_BASE_SMOOTHING_H_INVERSE_MPC ** 2)) / h / grid.voxel;
+    const smoothed = CosmicWeb.gaussianBlur(grid.dims, values, inside, extra);
+    const atScale = CosmicWeb.hessianFilamentSignature(grid.dims, inside, smoothed, scale / h / grid.voxel);
+    for (let index = 0; index < grid.total; index++) signature[index] = Math.max(signature[index], atScale[index]);
+  }
+  // The log turns small ripples inside voids into steep curvature, so filaments must also be denser than average.
+  const density = gridDensity(grid);
+  for (let index = 0; index < grid.total; index++) if (!(density.values[index] > 0)) signature[index] = 0;
+  const mask = regionMask(grid, inside);
+  const level = Math.max(1e-6, levelForShare(signature, mask, filamentState.sharePercent / 100));
+  const chosen = signature.map((value, index) => (mask[index] && value >= level ? 1 : 0));
+  const group = new THREE.Group();
+  const surface = filamentSurface(grid, signature, mask, level, FILAMENT_COLOR, 0.5);
+  if (surface) group.add(surface);
+  return { group, stats: { method: "hessian", voxel: grid.voxel, level, ...filamentFractions(grid, mask, chosen) } };
+}
+
+// ----- Morse–Smale (DisPerSE-style) -----
+
+/** Voxel path → scene points, smoothed a little (ends fixed) so the grid's staircase doesn't show. */
+function smoothedPath(grid, path) {
+  let points = path.map((voxel) => gridPoint(grid, voxel, new THREE.Vector3()));
+  for (let pass = 0; pass < 2; pass++) {
+    points = points.map((point, index) => (index === 0 || index === points.length - 1 ? point
+      : point.clone().multiplyScalar(0.5).addScaledVector(points[index - 1], 0.25).addScaledVector(points[index + 1], 0.25)));
+  }
+  return points;
+}
+
+function buildMorseFilaments() {
+  const grid = buildRegionGrid(DEFINITION_PADDING_MPC);
+  const { values, inside } = logDensityOnGrid(grid);
+  // Loops are closed only through passes denser than average (δ > 0), so voids aren't bridged.
+  const skeleton = CosmicWeb.morseSmaleSkeleton(grid.dims, inside, values, filamentState.persistence, 0);
+  // Arcs whose pass is in the region are drawn whole, out to their peaks, even where these lie a little beyond it;
+  // an arc ending at a cancelled small peak is followed on along the arc that carries it to a real one.
+  const onwardFrom = new Map(skeleton.arcs.filter((arc) => arc.carries >= 0).map((arc) => [arc.carries, arc]));
+  const shownArcs = skeleton.arcs.filter((arc) => grid.inRegion[arc.saddle]);
+  const shown = new Set(shownArcs);
+  for (let index = 0; index < shownArcs.length; index++) {
+    const arc = shownArcs[index];
+    for (const end of [arc.path[0], arc.path[arc.path.length - 1]]) {
+      const onward = onwardFrom.get(end);
+      if (onward && !shown.has(onward)) { shown.add(onward); shownArcs.push(onward); }
+    }
+  }
+  const positions = [], colors = [], color = new THREE.Color();
+  let lengthMpc = 0, arcsShown = 0;
+  for (const arc of shownArcs) {
+    arcsShown++;
+    const points = smoothedPath(grid, arc.path);
+    for (let index = 0; index + 1 < arc.path.length; index++) {
+      positions.push(...points[index].toArray(), ...points[index + 1].toArray());
+      lengthMpc += points[index].distanceTo(points[index + 1]);
+      for (const voxel of [arc.path[index], arc.path[index + 1]]) {
+        // Faint brown where the filament is near the mean density, pale gold where it is dense (δ ≈ 3).
+        const fraction = Math.min(1, Math.max(0, values[voxel] / Math.log(4)));
+        color.copy(FILAMENT_FAINT_COLOR).lerp(FILAMENT_BRIGHT_COLOR, fraction);
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+  }
+  const group = new THREE.Group();
+  if (positions.length) {
+    const geometry = new LineSegmentsGeometry();
+    geometry.setPositions(positions);
+    geometry.setColors(colors);
+    const material = new LineMaterial({ vertexColors: true, linewidth: 2.4, transparent: true, opacity: 0.95 });
+    material.resolution.set(window.innerWidth, window.innerHeight);
+    const lines = new LineSegments2(geometry, material);
+    lines.userData.isFatLine = true;
+    group.add(lines);
+  }
+  const peaks = skeleton.nodes.filter((voxel) => shownArcs.some((arc) => arc.path[0] === voxel || arc.path[arc.path.length - 1] === voxel));
+  if (peaks.length) {
+    const marker = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8),
+      new THREE.MeshLambertMaterial({ color: FILAMENT_BRIGHT_COLOR }), peaks.length);
+    const matrix = new THREE.Matrix4(), point = new THREE.Vector3();
+    peaks.forEach((voxel, index) => {
+      const size = 1 + 0.6 * Math.max(0, values[voxel]);
+      matrix.makeScale(size, size, size).setPosition(gridPoint(grid, voxel, point));
+      marker.setMatrixAt(index, matrix);
+    });
+    group.add(marker);
+  }
+  const saddleDensities = shownArcs.map((arc) => Math.exp(arc.saddleValue) - 1);
+  saddleDensities.sort((a, b) => a - b);
+  return { group, stats: { method: "morse", voxel: grid.voxel, arcs: arcsShown, peaks: peaks.length, lengthMpc,
+    medianSaddleDensity: saddleDensities.length ? saddleDensities[Math.floor(saddleDensities.length / 2)] : null } };
+}
+
+// ----- Physarum (MCPM-style) -----
+
+/**
+ * The swarm's food: SDSS galaxies inside the region from the same volume-limited sample as the detailed density
+ * grid (bright enough, M_r = r − 5 log10(D_L / 10 pc), to be seen out to z = 0.114), so near and far parts of the
+ * region are fed alike. A magnitude-limited sample would over-feed the near side, where fainter galaxies are seen.
+ * Each is weighted by its stellar mass where it is known.
+ */
+function physarumSources(grid, mask) {
+  const voxels = [], masses = [];
+  const point = new THREE.Vector3();
+  const maximumRedshift = PHYSARUM_SAMPLE_MAXIMUM_REDSHIFT;
+  const limitDistanceParsecs = PhysicsCore.comovingDistanceMpc(maximumRedshift, viewState.hubbleConstant) * (1 + maximumRedshift) * 1e6;
+  const absoluteLimit = SURVEYS[SDSS_SURVEY_INDEX].faintLimit - 5 * Math.log10(limitDistanceParsecs / 10);
+  const reach = grid.radius + grid.voxel;
+  for (let catalogIndex = 0; catalogIndex < galaxyCount; catalogIndex++) {
+    if (galaxyCatalog.surveyIndex[catalogIndex] !== SDSS_SURVEY_INDEX) continue;
+    point.fromArray(galaxyScenePositions, catalogIndex * 3);
+    if (point.distanceToSquared(grid.centre) > reach * reach) continue;
+    const redshift = PhysicsCore.redshiftFromVelocity(galaxyCatalog.czKmPerS[catalogIndex]);
+    const magnitude = galaxyCatalog.magnitude[catalogIndex];
+    if (!(redshift < maximumRedshift) || !Number.isFinite(magnitude)) continue;
+    const luminosityDistanceParsecs = galaxyDistanceMpc(catalogIndex) * (1 + redshift) * 1e6;
+    if (magnitude - 5 * Math.log10(luminosityDistanceParsecs / 10) >= absoluteLimit) continue;
+    const i = Math.round((point.x - grid.origin.x) / grid.voxel), j = Math.round((point.y - grid.origin.y) / grid.voxel),
+      k = Math.round((point.z - grid.origin.z) / grid.voxel);
+    if (i < 0 || j < 0 || k < 0 || i >= grid.dims[0] || j >= grid.dims[1] || k >= grid.dims[2]) continue;
+    const voxel = (i * grid.dims[1] + j) * grid.dims[2] + k;
+    if (!mask[voxel]) continue;
+    voxels.push(voxel);
+    masses.push(galaxyCatalog.logMass[catalogIndex]);
+  }
+  // Galaxies without a mass estimate count as a typical one (the median of those that have one).
+  const known = masses.filter(Number.isFinite).sort((a, b) => a - b);
+  const typical = known.length ? known[Math.floor(known.length / 2)] : 10;
+  const weights = Float32Array.from(masses, (logMass) => 10 ** ((Number.isFinite(logMass) ? logMass : typical) - typical));
+  // Normalise so the mean weight is 1 and the deposit per galaxy doesn't depend on the units.
+  const mean = weights.reduce((sum, weight) => sum + weight, 0) / Math.max(1, weights.length);
+  for (let index = 0; index < weights.length; index++) weights[index] /= mean;
+  return { voxels: Int32Array.from(voxels), weights, withMass: known.length, absoluteLimit };
+}
+
+/** Starts the swarm and returns its group; frames advance it until it finishes, then the network is drawn. */
+function startPhysarum() {
+  const grid = buildRegionGrid(0, PHYSARUM_MAXIMUM_VOXELS);
+  const field = gridDensity(grid);
+  const mask = regionMask(grid, field.inside);
+  const sources = physarumSources(grid, mask);
+  const group = new THREE.Group();
+  if (sources.voxels.length < 10) return { group, stats: { method: "physarum", galaxies: sources.voxels.length, tooFew: true } };
+  filamentState.runCount++;
+  const swarm = CosmicWeb.createPhysarum(grid.dims, mask, sources, { ...PHYSARUM_OPTIONS, agents: PHYSARUM_AGENTS, seed: filamentState.runCount });
+  const agentPositions = new Float32Array(PHYSARUM_AGENTS * 3);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(agentPositions, 3));
+  const agents = new THREE.Points(geometry, new THREE.PointsMaterial({ color: FILAMENT_COLOR, size: 1.6, sizeAttenuation: false,
+    transparent: true, opacity: 0.55, depthWrite: false }));
+  group.add(agents);
+  const run = { grid, mask, swarm, agents, group, sources, finished: false };
+  filamentState.run = run;
+  const stats = { method: "physarum", galaxies: sources.voxels.length, withMass: sources.withMass, absoluteLimit: sources.absoluteLimit,
+    voxel: grid.voxel, steps: 0 };
+  showAgents(run);
+  requestAnimationFrame(() => advancePhysarum(run, stats));
+  return { group, stats };
+}
+
+function showAgents(run) {
+  const { swarm, grid, agents } = run;
+  const target = agents.geometry.attributes.position.array;
+  for (let index = 0; index < swarm.position.length; index += 3) {
+    target[index] = grid.origin.x + swarm.position[index] * grid.voxel;
+    target[index + 1] = grid.origin.y + swarm.position[index + 1] * grid.voxel;
+    target[index + 2] = grid.origin.z + swarm.position[index + 2] * grid.voxel;
+  }
+  agents.geometry.attributes.position.needsUpdate = true;
+  agents.geometry.computeBoundingSphere();
+}
+
+function advancePhysarum(run, stats) {
+  if (filamentState.run !== run) return;            // a newer run (or none) has replaced this one
+  for (let step = 0; step < PHYSARUM_STEPS_PER_FRAME && run.swarm.steps < PHYSARUM_STEPS; step++) {
+    CosmicWeb.physarumStep(run.swarm);
+    if (run.swarm.steps === PHYSARUM_BURN_IN_STEPS) run.swarm.trace.fill(0);
+  }
+  stats.steps = run.swarm.steps;
+  showAgents(run);
+  if (run.swarm.steps < PHYSARUM_STEPS) {
+    if (run.swarm.steps % 20 < PHYSARUM_STEPS_PER_FRAME) describeFilaments();
+    requestAnimationFrame(() => advancePhysarum(run, stats));
+    return;
+  }
+  finishPhysarum(run, stats);
+}
+
+/** Draws the network: the most-visited share of the region, after a light smoothing of the visit counts. */
+function finishPhysarum(run, stats) {
+  const { grid, mask, swarm } = run;
+  const trace = CosmicWeb.gaussianBlur(grid.dims, swarm.trace, mask, 0.8);
+  const level = Math.max(1e-6, levelForShare(trace, mask, filamentState.sharePercent / 100));
+  const chosen = trace.map((value, index) => (mask[index] && value >= level ? 1 : 0));
+  const surface = filamentSurface(grid, trace, mask, level, FILAMENT_COLOR, 0.45);
+  if (surface) { run.group.add(surface); refreshClipping(); }
+  run.agents.material.opacity = 0.3;
+  run.finished = true;
+  Object.assign(stats, filamentFractions(grid, mask, chosen));
+  describeFilaments();
+}
+
+// ----- Building, clearing and describing -----
+
+/** What the filament drawing depends on; when it hasn't changed, a rebuild of the selection keeps the old one. */
+function filamentKey() {
+  if (!voidSelection.active || filamentState.method === "off" || viewState.distanceModel !== "lcdm") return "";
+  const centre = voidSelection.centre.toArray().map((value) => value.toFixed(2)).join(",");
+  return [filamentState.method, centre, selectedRegionRadiusMpc().toFixed(2), viewState.hubbleConstant, filamentState.sharePercent,
+    filamentState.method === "morse" ? filamentState.persistence : "", ""].join("|");
+}
+
+function clearFilaments() {
+  filamentState.run = null;
+  if (filamentState.group) {
+    scene.remove(filamentState.group);
+    filamentState.group.traverse((child) => { if (child.geometry) child.geometry.dispose(); if (child.material) child.material.dispose(); });
+  }
+  filamentState.group = null;
+  filamentState.stats = null;
+  filamentState.key = "";
+}
+
+/** Rebuilds the filaments if what they depend on changed (or always, when forced: "Grow again"). */
+function updateFilaments(force = false) {
+  const key = filamentKey();
+  if (!force && key === filamentState.key) { describeFilaments(); return; }
+  clearFilaments();
+  if (key) {
+    const started = performance.now();
+    const view = filamentState.method === "hessian" ? buildHessianFilaments()
+      : filamentState.method === "morse" ? buildMorseFilaments() : startPhysarum();
+    filamentState.lastMilliseconds = performance.now() - started;
+    filamentState.group = view.group;
+    filamentState.stats = view.stats;
+    filamentState.key = key;
+    scene.add(view.group);
+    refreshClipping();
+  }
+  describeFilaments();
+}
+
+function describeFilaments() {
+  const note = document.getElementById("filament-note");
+  const method = filamentState.method;
+  document.getElementById("filament-share-row").hidden = !["hessian", "physarum"].includes(method);
+  document.getElementById("filament-persistence-row").hidden = method !== "morse";
+  document.getElementById("filament-run-row").hidden = method !== "physarum";
+  document.getElementById("filament-share-value").textContent = `${filamentState.sharePercent}%`;
+  document.getElementById("filament-persistence-value").textContent = filamentState.persistence.toFixed(2);
+  if (method === "off") { note.textContent = "Choose a method to trace the filaments around the selected void."; return; }
+  if (!voidSelection.active) { note.textContent = "Select a void first: filaments are traced around it, inside its region."; return; }
+  if (viewState.distanceModel !== "lcdm") { note.textContent = "Filaments need ΛCDM distances."; return; }
+  const stats = filamentState.stats;
+  if (!stats) { note.textContent = ""; return; }
+  const percent = (value) => `${Math.round(value * 100)}%`;
+  const built = `Voxels ${stats.voxel ? stats.voxel.toFixed(1) : "–"} Mpc; built in ${Math.round(filamentState.lastMilliseconds)} ms.`;
+  if (method === "hessian") {
+    note.textContent = `${FILAMENT_METHOD_NAMES.hessian}, smoothing σ = ${FILAMENT_SCALES_H_INVERSE_MPC.join(", ")} h⁻¹ Mpc: the gold tubes are the `
+      + `${percent(stats.volumeShare)} of the region's volume with the strongest filament signature, and they hold ${percent(stats.massShare)} of its `
+      + `galaxies (by Σ(1 + δ); the densest ${percent(stats.volumeShare)} would hold ${percent(stats.densestShare)}, as the grid is smoothed over 8 h⁻¹ Mpc). ${built}`;
+  } else if (method === "morse") {
+    const toHInverse = viewState.hubbleConstant / 100;
+    note.textContent = `${FILAMENT_METHOD_NAMES.morse}, persistence ${filamentState.persistence.toFixed(2)} in ln(1 + δ) `
+      + `(a peak must stand ${Math.round((Math.exp(filamentState.persistence) - 1) * 100)}% denser than its pass): ${stats.arcs} arcs joining `
+      + `${stats.peaks} density peaks (spheres; arcs are drawn out to their peaks, even just beyond the region), ${formatDistance(stats.lengthMpc)} of filament in all (${(stats.lengthMpc * toHInverse).toFixed(0)} h⁻¹ Mpc). `
+      + `${stats.medianSaddleDensity !== null ? `Median density at the passes δ = ${stats.medianSaddleDensity.toFixed(2)}. ` : ""}Pale gold is dense, brown near the mean. The density grid is smoothed over 8 h⁻¹ Mpc, so only the main filaments show. ${built}`;
+  } else if (stats.tooFew) {
+    note.textContent = `Only ${stats.galaxies} volume-limited SDSS galaxies lie inside the region (z < ${PHYSARUM_SAMPLE_MAXIMUM_REDSHIFT}); the swarm needs more. Try a wider margin.`;
+  } else if (filamentState.run && !filamentState.run.finished) {
+    note.textContent = `${FILAMENT_METHOD_NAMES.physarum}: ${PHYSARUM_AGENTS.toLocaleString()} agents following trails laid by `
+      + `${stats.galaxies.toLocaleString()} galaxies… step ${stats.steps} of ${PHYSARUM_STEPS}.`;
+  } else {
+    note.textContent = `${FILAMENT_METHOD_NAMES.physarum}: ${PHYSARUM_AGENTS.toLocaleString()} agents, ${PHYSARUM_STEPS} steps, attracted by the `
+      + `${stats.galaxies.toLocaleString()} SDSS galaxies in the region brighter than M_r = ${stats.absoluteLimit.toFixed(2)} (volume-limited to z = ${PHYSARUM_SAMPLE_MAXIMUM_REDSHIFT}; `
+      + `${stats.withMass.toLocaleString()} weighted by stellar mass, the rest as a typical galaxy). `
+      + `The gold network is the ${percent(stats.volumeShare)} of the region the agents visited most; it holds ${percent(stats.massShare)} of the galaxies `
+      + `by the smoothed field Σ(1 + δ) (the densest ${percent(stats.volumeShare)} would hold ${percent(stats.densestShare)}). Each run is random: "Grow again" starts a new one. Voxels ${stats.voxel.toFixed(1)} Mpc.`;
+  }
+}
+
 // ===== Control sections: tooltips, "How it works" panels, expand/collapse (see the control-panels skill) =====
 
 /**
@@ -4261,6 +5005,37 @@ function setUpExplanations(explanations) {
 // What each choice of a segmented control does and how it is calculated, shown in its "How … works" panel.
 // Keep these in step with the code and the physics notes: change a method, change its text.
 const CONTROL_EXPLANATIONS = {
+  "filament-method": {
+    off: `<p>No filaments drawn. Filaments are the threads of the cosmic web: galaxies stream out of voids, collect in
+      walls, and drain along filaments into clusters. Three ways of finding them are offered; all are traced around the
+      selected void, inside its region.</p>`,
+    hessian: `<p>Takes the log density ln(1 + δ) and measures how it curves, using the <b>Hessian</b> (the 3×3 matrix of second
+      derivatives) and its eigenvalues λ1 ≤ λ2 ≤ λ3. Along a filament the density falls off steeply across two directions
+      and barely changes along the third: λ1 ≈ λ2 &lt; 0 and λ3 ≈ 0. The filament signature is |λ2/λ1| × (1 − |λ3/λ1|) × |λ2|,
+      measured after smoothing at σ = 8, 11.3 and 16 h⁻¹ Mpc and scaled by σ² so the scales can be compared; the strongest
+      is kept. Only places denser than average (δ &gt; 0) count, because the log turns small ripples inside voids into
+      steep curvature. The tubes enclose the given share of the region with the highest signature.</p><p>This follows the
+      Multiscale Morphology Filter (Aragón-Calvo et al. 2007) and NEXUS+ (Cautun et al. 2013), which filter the log
+      density; the real NEXUS+ also finds nodes and walls first and sets its threshold from the data. Simplified and
+      experimental.</p>`,
+    morse: `<p>Treats ln(1 + δ) as a landscape. Every point climbs uphill to a <b>peak</b>; where two peaks' slopes meet, the
+      highest meeting point is the <b>saddle</b>, the pass between them. A filament is the ridge line from a saddle up to
+      both peaks: the arcs of the <b>Morse–Smale complex</b>. Small bumps make many fake arcs, so passes are taken from the
+      highest down and a peak that rises less than the <b>persistence</b> above its pass is cancelled; arcs that ended on
+      it are carried on to the next real peak. This is the approach of DisPerSE (Sousbie 2011; persistence:
+      Edelsbrunner, Letscher &amp; Zomorodian 2002), here on a grid instead of DisPerSE's Delaunay tessellation of the
+      galaxies, with persistence in ln-density rather than in noise sigmas. A pass that would only close a loop is kept
+      when it is denser than the mean. Experimental.</p>`,
+    physarum: `<p>A <b>slime mould</b> builds efficient networks between food sources; here the food is the galaxies. Thousands
+      of agents each look ahead along their heading and along a random direction tilted to one side, turn toward the
+      stronger trail with probability t₂ᵉ / (t₁ᵉ + t₂ᵉ), step forward and leave trail. Galaxies (weighted by stellar mass)
+      add trail every step; trail spreads and fades. The agents settle onto the paths joining the galaxies, and the
+      most-visited share of the region is drawn as the network.</p><p>The agent model is Jones (2010); the Monte Carlo
+      Physarum Machine (Elek et al. 2022) used it to map the cosmic web from SDSS galaxies (Burchett et al. 2020). It
+      works on the galaxies themselves, not on the smoothed field. The galaxies are the volume-limited SDSS sample used
+      for the density grid (only those bright enough to be seen out to z = 0.114), so near and far filaments are fed
+      alike. Each run is random. Experimental.</p>`,
+  },
   "distance-model": {
     lcdm: `<p>Turns each redshift into the galaxy's distance <i>today</i> (comoving distance) in a flat ΛCDM universe with
       Planck 2018 parameters: D = (c/H₀) ∫ dz / E(z), with E(z) = √(Ω<sub>m</sub>(1+z)³ + Ω<sub>γ</sub>(1+z)⁴ + Ω<sub>Λ</sub>)
@@ -4718,6 +5493,21 @@ document.getElementById("definition-link").addEventListener("input", (event) => 
   showDefinitionOptions();
 });
 document.getElementById("definition-link").addEventListener("change", () => { if (voidSelection.active) rebuildSelectionView(); });
+
+// ----- Cosmic web filament controls -----
+connectSegmented("filament-method", "filaments", (method) => { filamentState.method = method; updateFilaments(); });
+document.getElementById("filament-share").addEventListener("input", (event) => {
+  filamentState.sharePercent = Number(event.target.value);
+  document.getElementById("filament-share-value").textContent = `${filamentState.sharePercent}%`;
+});
+document.getElementById("filament-share").addEventListener("change", () => updateFilaments());
+document.getElementById("filament-persistence").addEventListener("input", (event) => {
+  filamentState.persistence = Number(event.target.value);
+  document.getElementById("filament-persistence-value").textContent = filamentState.persistence.toFixed(2);
+});
+document.getElementById("filament-persistence").addEventListener("change", () => updateFilaments());
+document.getElementById("filament-run").addEventListener("click", () => updateFilaments(true));
+describeFilaments();
 document.getElementById("definition-medium").addEventListener("change", (event) => { voidSelection.pressureMedium = event.target.checked; rebuildSelectionView(); });
 document.getElementById("definition-compare").addEventListener("click", (event) => {
   event.target.textContent = "Working…";
@@ -4806,7 +5596,7 @@ function showSelfTestPanel() {
 // ===== Resize and animation loop =====
 
 function resize() {
-  for (const object of voidSelection.objects) {
+  for (const object of [...voidSelection.objects, ...(filamentState.group ? filamentState.group.children : [])]) {
     if (object.userData.isFatLine) object.material.resolution.set(window.innerWidth, window.innerHeight);
   }
   const width = window.innerWidth;
