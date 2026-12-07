@@ -172,6 +172,17 @@
   <label class="check"><input type="checkbox" id="wave-checkbox" checked> The light as a wave along one ray</label>
   </details>
 
+  <details class="section" id="section-settings" style="--hue: 100">
+    <summary data-tip="Save the whole page state to a small text file, or load one.">Settings</summary>
+  <div class="row">
+    <button class="small" id="settings-export">Export settings (.txt)</button>
+    <button class="small" id="settings-load">Load settings…</button>
+    <input type="file" id="settings-file" accept=".txt,.json,text/plain,application/json" hidden>
+  </div>
+  <p class="note" id="settings-note">Saves every control, which sections are open and the camera view to a small text
+    file. Load it back here, or drop it into a chat to have it made the page's starting state.</p>
+  </details>
+
   <details class="section" id="section-notes" style="--hue: 285">
     <summary data-tip="The equations, assumptions, drawing choices and sources behind every number on the page.">Physics notes</summary>
     <div id="physics-notes">
@@ -1165,6 +1176,135 @@ const CONTROL_EXPLANATIONS = {
   },
 };
 
+// ===== Settings: export, load, and the page's starting state (see the control-panels skill) =====
+
+const SETTINGS_VERSION = 1;
+// To change how the page opens, paste an exported settings file's contents here (null = built-in defaults).
+const INITIAL_SETTINGS = null;
+// Controls that are not settings.
+const SETTINGS_EXCLUDED_IDS = new Set(["settings-file", "panel-toggle"]);
+// Controls that limit or reset others, applied before the rest (e.g. a radius that caps the mass).
+const SETTINGS_APPLY_FIRST = ["radius-slider"];
+
+/** Everything needed to recreate the current view: every control, every section's open state, plus extras. */
+function collectSettings(extras = {}) {
+  const segmented = {}, checkboxes = {}, ranges = {}, selects = {};
+  for (const group of document.querySelectorAll("#controls .segmented[id]")) {
+    const active = group.querySelector("button.active");
+    const attribute = active && [...active.attributes].find((item) => item.name.startsWith("data-"));
+    if (attribute) segmented[group.id] = { attribute: attribute.name, value: attribute.value };
+  }
+  for (const input of document.querySelectorAll("#controls input[id]")) {
+    if (SETTINGS_EXCLUDED_IDS.has(input.id)) continue;
+    if (input.type === "checkbox") checkboxes[input.id] = input.checked;
+    if (input.type === "range") ranges[input.id] = Number(input.value);
+  }
+  for (const select of document.querySelectorAll("#controls select[id]")) selects[select.id] = select.value;
+  // Every named section's open/closed state (explanation panels have no id and aren't saved).
+  const panels = Object.fromEntries([...document.querySelectorAll("#controls details[id]")].map((panel) => [panel.id, panel.open]));
+  return {
+    page: location.pathname.split("/").pop() || "index.html",
+    version: SETTINGS_VERSION,
+    saved: new Date().toISOString(),
+    settings: { segmented, checkboxes, ranges, selects, panels, ...extras },
+  };
+}
+
+function exportSettings(extras) {
+  const text = JSON.stringify(collectSettings(extras), null, 2) + "\n";
+  const pageName = (location.pathname.split("/").pop() || "index.html").replace(/\.html?$/, "");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  link.download = `${pageName}-settings-${new Date().toISOString().slice(0, 10)}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  document.getElementById("settings-note").textContent = `Saved ${link.download}. Load it back here, or drop it into a chat to make it the starting state.`;
+}
+
+/** Sets controls the way a user would (clicking buttons, moving sliders), so every handler runs as usual. */
+function applyControls(saved) {
+  for (const [id, choice] of Object.entries(saved.segmented || {})) {
+    const group = document.getElementById(id);
+    const button = group && group.querySelector(`button[${choice.attribute}="${CSS.escape(choice.value)}"]`);
+    if (button && !button.classList.contains("active")) button.click();
+  }
+  const rangeEntries = Object.entries(saved.ranges || {}).sort(([first], [second]) =>
+    Number(!SETTINGS_APPLY_FIRST.includes(first)) - Number(!SETTINGS_APPLY_FIRST.includes(second)));
+  for (const [id, value] of rangeEntries) {
+    const input = document.getElementById(id);
+    if (!input || Number(input.value) === value) continue;
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new Event("change"));
+  }
+  for (const [id, checked] of Object.entries(saved.checkboxes || {})) {
+    const input = document.getElementById(id);
+    if (input && input.checked !== checked) input.click();
+  }
+  for (const [id, value] of Object.entries(saved.selects || {})) {
+    const select = document.getElementById(id);
+    if (select && select.value !== value) { select.value = value; select.dispatchEvent(new Event("change")); }
+  }
+  for (const [id, open] of Object.entries(saved.panels || {})) {
+    const panel = document.getElementById(id);
+    if (panel) panel.open = open;
+  }
+}
+
+/** Applies a settings file: the controls, then the page's extras (camera, selection) through applyExtras. */
+function applySettings(file, applyExtras = () => {}) {
+  const saved = file.settings || file;
+  applyControls(saved);
+  applyExtras(saved);
+}
+
+function loadSettingsFile(fileObject, applyExtras) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const text = String(reader.result);
+      // Tolerate anything around the JSON (a note added by hand, for example).
+      const parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+      applySettings(parsed, applyExtras);
+      document.getElementById("settings-note").textContent = `Loaded ${fileObject.name}${parsed.saved ? ` (saved ${parsed.saved.slice(0, 16).replace("T", " ")})` : ""}.`;
+    } catch (error) {
+      document.getElementById("settings-note").textContent = `Couldn't read ${fileObject.name}: ${error.message}`;
+    }
+  };
+  reader.readAsText(fileObject);
+}
+
+/**
+ * Wires the Settings section's buttons. collectExtras() returns page state that isn't a control (for 3D pages,
+ * the camera); applyExtras(saved) restores it. Applies INITIAL_SETTINGS, if any, as the starting state.
+ */
+function setUpSettingsSection(collectExtras = () => ({}), applyExtras = () => {}) {
+  const fileInput = document.getElementById("settings-file");
+  document.getElementById("settings-export").addEventListener("click", () => exportSettings(collectExtras()));
+  document.getElementById("settings-load").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) loadSettingsFile(fileInput.files[0], applyExtras);
+    fileInput.value = "";
+  });
+  if (INITIAL_SETTINGS) applySettings(INITIAL_SETTINGS, applyExtras);
+}
+
+// The camera isn't a control, so it travels as an extra.
+function collectCameraSettings() {
+  const round = (vector) => vector.toArray().map((value) => Number(value.toFixed(3)));
+  return { camera: { position: round(camera.position), target: round(controls.target), up: round(camera.up) } };
+}
+
+function applyCameraSettings(saved) {
+  if (!saved.camera) return;
+  camera.position.fromArray(saved.camera.position);
+  camera.up.fromArray(saved.camera.up);
+  controls.target.fromArray(saved.camera.target);
+  controls.update();
+}
+
 // ===== Equations (KaTeX) =====
 
 function renderEquations() {
@@ -1241,6 +1381,7 @@ if (window.matchMedia("(max-width: 760px)").matches) {
   document.querySelectorAll("#controls details.section:not(#section-gas)").forEach((section) => { section.open = false; });
 }
 rebuildAndReframe();
+setUpSettingsSection(collectCameraSettings, applyCameraSettings);
 resize();
 if (new URLSearchParams(location.search).has("selftest")) showSelfTestPanel();
 requestAnimationFrame(animate);

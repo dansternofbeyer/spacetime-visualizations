@@ -221,7 +221,9 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   `section-gas` (open), `section-light` (open), `section-show` "What's drawn" (open), `section-notes` "Physics notes"
   (closed), each with a "?" tooltip; Expand all / Collapse all; a "How … works" panel under the edge-speed presets
   (`CONTROL_EXPLANATIONS["speed-presets"]`, hidden when the slider is off a preset). On phones only `section-gas` starts open.
-  The page has no settings export yet, so section states aren't saved (skill rule 5 applies once one is added).
+  `section-settings` "Settings" (closed): Export settings (.txt) / Load settings… save every control, every section's
+  open state and the camera; `INITIAL_SETTINGS` (null) sets the starting view; `SETTINGS_APPLY_FIRST = ["radius-slider"]`
+  because the radius caps the mass.
   Panels sit above the 3D label layer (z-index 2).
 
 ## Decisions made: gravitational redshift page
