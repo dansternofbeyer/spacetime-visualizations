@@ -282,6 +282,16 @@ warped-space visualizations, the observable universe, and real galaxy maps. The 
   This is one stated choice among several (see pitfalls.md); the alternatives are Gullstrand–Painlevé flow lines
   or drawing in proper distance.
 - Wave length on screen is exaggerated by about 1.3 × 10¹⁰ (stated on the page); everything else is true scale.
+- Control panel (2026-12-06, owner's request) follows the shared `control-panels` skill: tinted collapsible sections
+  `section-mass` "Central mass", `section-beam` "Light beam", `section-playback` "Speed of light (playback)",
+  `section-space` "How space is drawn", `section-frame` "Reference frame", `section-clocks` "Clocks and rulers" (all open),
+  `section-settings` "Settings" and `section-notes` "Physics notes" (closed), each with a "?" tooltip; Expand all /
+  Collapse all. "How … works" panels (`CONTROL_EXPLANATIONS`) under `view-mode`, `anchor-mode` (shown only in the grid
+  view, like the group) and `frame-mode`, worded from the Physics notes. On phones only `section-mass` starts open
+  (and the panel starts hidden, as before). Settings: Export settings (.txt) / Load settings… save every control, every
+  section's open state and the camera; `INITIAL_SETTINGS` (null) sets the starting view; `SETTINGS_APPLY_FIRST =
+  ["mass-slider"]` because the mass sets the A, B and O slider limits. The camera is restored last, since switching the
+  view resets it. Panels sit above the 3D label layer (z-index 2).
 
 ## Decisions made: two body problem page
 
